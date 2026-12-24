@@ -339,16 +339,3 @@ body.dark-mode .cal-day.today:not(.active) {
 .cal-dot { width: 4px; height: 4px; border-radius: 9999px; flex-shrink: 0; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-/* Illustrated achievements and levels */
-.bimi-reward-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(138px,1fr)); gap:12px; }
-.bimi-reward-card { text-align:center; border-radius:22px; padding:14px 10px; background:rgba(255,255,255,.72); border:1px solid rgba(168,85,247,.13); display:flex; flex-direction:column; align-items:center; gap:4px; }
-.bimi-reward-card img { width:100%; max-width:112px; aspect-ratio:1; object-fit:contain; transition:filter .2s ease,transform .2s ease; }
-.bimi-reward-card.is-locked img { filter: grayscale(1); opacity:.43; }
-.bimi-reward-card.is-locked { background:rgba(130,130,145,.06); }
-.bimi-reward-card.is-unlocked img:hover { transform:translateY(-3px) rotate(-3deg); }
-.bimi-level-art { width:96px; height:96px; object-fit:contain; flex-shrink:0; }
-.bimi-progress-track { height:10px; border-radius:999px; overflow:hidden; background:rgba(168,85,247,.12); }
-.bimi-progress-track span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#a78bfa,#f9a8d4,#fbbf24); }
-body.dark-mode .bimi-reward-card { background:#1a1d2d; border-color:rgba(255,255,255,.09); }
-body.dark-mode .bimi-reward-card.is-locked { background:#171923; }

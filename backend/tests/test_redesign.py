@@ -12,6 +12,7 @@ fake = types.ModuleType("app.database")
 fake.supabase = None
 with patch.dict(sys.modules, {"app.database": fake}):
     api = importlib.import_module("app.routers.redesign")
+    rewards = importlib.import_module("app.routers.gamification")
 
 class RedesignTests(unittest.TestCase):
     def test_access_fails_closed(self):
@@ -47,6 +48,17 @@ class RedesignTests(unittest.TestCase):
             self.assertEqual(s["plants"], [])
             self.assertEqual(s["moods"], {})
             self.assertEqual(s["watered"], {})
+
+    def test_design_milestones(self):
+        empty = rewards.progress([])
+        self.assertEqual(len(empty["achievements"]),32)
+        self.assertEqual(len(empty["levels"]),12)
+        self.assertEqual(empty["unlocked_count"],0)
+        self.assertEqual(empty["level"]["name"],"Seed")
+        result = rewards.progress([{"points":20,"completed_at":"2026-12-24T12:00:00Z"}] * 3)
+        self.assertEqual(result["level"]["name"],"Glow")
+        self.assertEqual(result["metrics"]["days"],1)
+        self.assertEqual(result["unlocked_count"],3)
 
     def test_point_validation(self):
         with self.assertRaises(HTTPException):

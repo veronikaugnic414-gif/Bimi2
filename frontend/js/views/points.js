@@ -1,8 +1,6 @@
 import { api } from '../api.js';
 import { showToast, showConfirm } from '../toast.js';
 
-const safe = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-
 export async function renderPoints(container, currentUser) {
   try {
     const currentUid = Number(currentUser?.id || 1);
@@ -11,10 +9,9 @@ export async function renderPoints(container, currentUser) {
 
     let summary = { user_stats: { total: 0, month: 0, week: 0 }, partner_stats: { total: 0, month: 0, week: 0 }, logs: [] };
     let tasks = [];
-    let progression = null;
 
     try {
-      const [sumRes, tasksRes, progressRes] = await Promise.all([
+      const [sumRes, tasksRes] = await Promise.all([
         api.getPointsSummary(currentUid).catch(err => {
           console.warn("Points summary fetch warning:", err);
           return null;
@@ -22,13 +19,11 @@ export async function renderPoints(container, currentUser) {
         api.getDutyTasks().catch(err => {
           console.warn("Duty tasks fetch warning:", err);
           return [];
-        }),
-        api.getGamificationProgress(currentUid).catch(() => null)
+        })
       ]);
 
       if (sumRes && typeof sumRes === 'object') summary = sumRes;
       if (Array.isArray(tasksRes)) tasks = tasksRes;
-      progression = progressRes;
     } catch (fetchErr) {
       console.warn("Network fallback activated:", fetchErr);
     }
@@ -87,52 +82,6 @@ export async function renderPoints(container, currentUser) {
             </div>
           </div>
         </div>
-
-
-        ${progression ? `
-        <section class="space-y-4 bimi-progression" aria-label="Досягнення та рівні">
-          <div class="glass-card rounded-[2rem] p-5 space-y-3">
-            <h3 class="text-lg font-black text-gray-900">Твоя подорож</h3>
-            <div class="flex items-center gap-4">
-              <img class="bimi-level-art" src="./illustrations/${progression.level.art}.svg" alt="" width="96" height="96">
-              <div class="flex-1 min-w-0">
-                <p class="text-xs text-purple-600 font-bold">Рівень ${progression.level.id}</p>
-                <h4 class="text-xl font-black text-gray-900">${safe(progression.level.name)}</h4>
-                <p class="text-xs text-gray-500">${progression.next_level ? `До наступного рівня: ${Math.max(0, progression.next_level.min_points - progression.total_points)} pts` : 'Максимальний рівень досягнуто!'}</p>
-              </div>
-            </div>
-            <div class="bimi-progress-track" role="progressbar" aria-label="Прогрес до наступного рівня" aria-valuenow="${progression.level_progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${progression.level_progress}%"></span></div>
-          </div>
-          <div class="space-y-2">
-            <h3 class="text-lg font-black text-gray-900">Рівні</h3>
-            <div class="bimi-reward-grid">
-              ${progression.levels.map(level => `
-                <div class="bimi-reward-card ${level.unlocked ? 'is-unlocked' : 'is-locked'}">
-                  <img src="./illustrations/${level.art}.svg" alt="" loading="lazy" width="112" height="112">
-                  <p class="text-xs font-black text-gray-900">${safe(level.name)}</p>
-                  <p class="text-[11px] text-gray-500">${level.min_points} pts</p>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <h3 class="text-lg font-black text-gray-900">Досягнення</h3>
-              <span class="text-xs font-bold text-purple-600">${progression.unlocked_count} / ${progression.achievements.length}</span>
-            </div>
-            <div class="bimi-reward-grid">
-              ${progression.achievements.map(badge => `
-                <div class="bimi-reward-card ${badge.unlocked ? 'is-unlocked' : 'is-locked'}">
-                  <img src="./illustrations/${badge.art}.svg" alt="" loading="lazy" width="112" height="112">
-                  <p class="text-xs font-black text-gray-900">${safe(badge.title)}</p>
-                  <p class="text-[11px] text-gray-500">${safe(badge.description)}</p>
-                  <p class="text-[11px] font-bold text-purple-600">${badge.progress} / ${badge.target}</p>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        </section>
-        ` : ''}
 
         <!-- Секція нарахування справ -->
         <div class="space-y-3">

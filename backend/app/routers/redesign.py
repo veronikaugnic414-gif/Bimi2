@@ -182,7 +182,7 @@ def water(entry: Water):
 class Mood(BaseModel):
     member: Member
     date: Date
-    mood: str = Field(min_length=1, max_length=30)
+    mood: Literal["happy", "loved", "calm", "tired", "sad", "stressed"]
     note: str = Field(max_length=500)
     support: bool
 

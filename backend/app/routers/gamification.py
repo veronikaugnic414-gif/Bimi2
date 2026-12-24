@@ -1,61 +1,35 @@
-"""Automatic achievements and levels derived from recorded household activity."""
-from fastapi import APIRouter, HTTPException
-from app.database import supabase
-from datetime import datetime, timezone
+"""The original Make design's milestones, computed from actual completed chores."""
+from datetime import date, timedelta
+from fastapi import APIRouter, Depends, HTTPException
+from app.routers.redesign import authorize, rows, local_day
 
-router = APIRouter(prefix="/gamification", tags=["Achievements & Levels"])
+router = APIRouter(prefix="/gamification", tags=["Achievements & Levels"], dependencies=[Depends(authorize)])
+TRACKS = {
+    "chores": [(1,"First Spark"),(3,"Helping Hand"),(5,"Little Wins"),(10,"On a Roll"),(20,"Go-To Helper"),(35,"House Rhythm"),(50,"Steady Hands"),(75,"Make It Shine"),(100,"Chore Century"),(150,"Home MVP")],
+    "points": [(50,"Glowing Home"),(100,"House Hero"),(150,"In Full Bloom"),(225,"Golden Glow"),(300,"Triple Hundred"),(400,"Bright Side"),(525,"Past Halfway"),(650,"Home Aurora"),(800,"Almost Legendary"),(1000,"The Big 1,000")],
+    "days": [(2,"Back Again"),(5,"Showing Up"),(10,"Small Steps"),(20,"Good Habit"),(40,"Everyday Hero"),(60,"Quiet Momentum"),(90,"Part of the Routine")],
+    "weeks": [(2,"Week by Week"),(4,"Four in the Books"),(8,"Finding Your Pace"),(16,"Keeping It Going"),(24,"Home Season")],
+}
+LEVELS = [(0,"Seed"),(15,"Spark"),(50,"Glow"),(100,"Sunbeam"),(150,"Bloom"),(225,"Golden Hour"),(300,"Daybreak"),(400,"Evergreen"),(525,"Radiance"),(650,"Aurora"),(800,"North Star"),(1000,"Home Legend")]
 
-# Art keys correspond to illustrated assets in frontend/illustrations.
-ACHIEVEMENTS = [
-    {"id": "first_step", "title": "Перший крок", "description": "Виконай першу справу", "target": 1, "metric": "tasks", "art": "first-step"},
-    {"id": "getting_started", "title": "На хвилі", "description": "Виконай 5 справ", "target": 5, "metric": "tasks", "art": "getting-started"},
-    {"id": "home_helper", "title": "Домашній помічник", "description": "Виконай 10 справ", "target": 10, "metric": "tasks", "art": "home-helper"},
-    {"id": "steady_hands", "title": "Майстер порядку", "description": "Виконай 25 справ", "target": 25, "metric": "tasks", "art": "steady-hands"},
-    {"id": "super_star", "title": "Суперзірка", "description": "Виконай 50 справ", "target": 50, "metric": "tasks", "art": "super-star"},
-    {"id": "century", "title": "Легенда дому", "description": "Виконай 100 справ", "target": 100, "metric": "tasks", "art": "century"},
-    {"id": "first_points", "title": "Іскра", "description": "Збери 100 поінтів", "target": 100, "metric": "points", "art": "first-points"},
-    {"id": "point_collector", "title": "Колекціонер", "description": "Збери 500 поінтів", "target": 500, "metric": "points", "art": "point-collector"},
-    {"id": "point_champion", "title": "Чемпіон", "description": "Збери 1000 поінтів", "target": 1000, "metric": "points", "art": "point-champion"},
-]
-LEVELS = [
-    {"id": 1, "name": "Новачок", "min_points": 0, "art": "level-seed"},
-    {"id": 2, "name": "Дослідник", "min_points": 100, "art": "level-explorer"},
-    {"id": 3, "name": "Помічник", "min_points": 250, "art": "level-helper"},
-    {"id": 4, "name": "Майстер затишку", "min_points": 500, "art": "level-master"},
-    {"id": 5, "name": "Зірка дому", "min_points": 1000, "art": "level-star"},
-    {"id": 6, "name": "Легенда Bimi", "min_points": 2000, "art": "level-legend"},
-]
+def progress(logs):
+    points = sum(int(row.get("points") or 0) for row in logs)
+    days = {date.fromisoformat(local_day(row["completed_at"])) for row in logs if row.get("completed_at")}
+    weeks = {day - timedelta(days=day.weekday()) for day in days}
+    metrics = {"chores": len(logs), "points": points, "days": len(days), "weeks": len(weeks)}
+    badges = [{"id": f"{metric}-{target}", "title": title, "target": target, "metric": metric,
+               "progress": min(metrics[metric], target), "unlocked": metrics[metric] >= target}
+              for metric, items in TRACKS.items() for target,title in items]
+    levels = [{"id": i+1, "name": name, "min_points": minimum, "unlocked": points >= minimum} for i,(minimum,name) in enumerate(LEVELS)]
+    level = next((item for item in reversed(levels) if item["unlocked"]), levels[0])
+    following = next((item for item in levels if not item["unlocked"]), None)
+    pct = 100 if following is None else round(100*(points-level["min_points"])/(following["min_points"]-level["min_points"]))
+    return {"total_points": points, "tasks_done": len(logs), "metrics": metrics, "achievements": badges,
+            "unlocked_count": sum(b["unlocked"] for b in badges), "level": level, "next_level": following,
+            "levels": levels, "level_progress": max(0,min(100,pct))}
 
 @router.get("/progress/{user_id}")
 def get_progress(user_id: int):
-    if user_id not in (1, 2):
-        raise HTTPException(status_code=422, detail="Невідомий користувач")
-    response = supabase.table("duty_logs").select("id, user_id, points, completed_at").eq("user_id", user_id).execute()
-    logs = response.data or []
-    total_points = sum(int(log.get("points") or 0) for log in logs)
-    tasks_done = len(logs)
-    metrics = {"tasks": tasks_done, "points": total_points}
-    badges = []
-    for badge in ACHIEVEMENTS:
-        progress = max(0, metrics[badge["metric"]])
-        badges.append({**badge, "progress": min(progress, badge["target"]), "unlocked": progress >= badge["target"]})
-    level = LEVELS[0]
-    for candidate in LEVELS:
-        if total_points >= candidate["min_points"]:
-            level = candidate
-    next_level = next((entry for entry in LEVELS if entry["min_points"] > total_points), None)
-    return {
-        "user_id": user_id,
-        "total_points": total_points,
-        "tasks_done": tasks_done,
-        "achievements": badges,
-        "unlocked_count": sum(b["unlocked"] for b in badges),
-        "level": level,
-        "next_level": next_level,
-        "levels": [{**entry, "unlocked": total_points >= entry["min_points"]} for entry in LEVELS],
-        "level_progress": (
-            min(100, max(0, round(100 * (total_points - level["min_points"]) /
-                (next_level["min_points"] - level["min_points"]))))
-            if next_level else 100
-        ),
-    }
+    if user_id not in (1,2):
+        raise HTTPException(422,"Unknown profile.")
+    return {"user_id": user_id, **progress(rows("duty_logs", user_id=user_id))}
