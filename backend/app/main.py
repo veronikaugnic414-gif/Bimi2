@@ -11,7 +11,8 @@ from app.routers import (
     fridge,
     dashboard,
     notifications,
-    points
+    points,
+    gamification
 )
 
 app = FastAPI(
@@ -40,6 +41,7 @@ app.include_router(fridge.router)
 app.include_router(dashboard.router)
 app.include_router(notifications.router)
 app.include_router(points.router)
+app.include_router(gamification.router)
 
 @app.on_event("startup")
 def startup_event():
