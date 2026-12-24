@@ -1,0 +1,162 @@
+@import 'tailwindcss';
+
+@custom-variant handset {
+  @media (width < 40rem), (width < 64rem) and (hover: none) and (pointer: coarse) {
+    @slot;
+  }
+}
+
+@theme {
+  --font-sans: 'Golos Text', system-ui, sans-serif;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 500;
+  --font-weight-extrabold: 600;
+  --color-canvas: var(--bimi-canvas);
+  --color-panel: var(--bimi-panel);
+  --color-ink: var(--bimi-ink);
+  --color-muted: var(--bimi-muted);
+  --color-line: var(--bimi-line);
+  --color-brand: var(--bimi-brand);
+  --color-lavender: var(--bimi-lavender);
+  --color-lime: #e3f59d;
+  --color-lime-glass: var(--bimi-lime-glass);
+  --color-graphite: #242120;
+  --color-glass: var(--bimi-glass);
+  --color-sheen: var(--bimi-sheen);
+  --color-blush: var(--bimi-blush);
+  --color-peach: var(--bimi-peach);
+  --color-agenda: var(--bimi-agenda);
+  --color-agenda-accent: var(--bimi-agenda-accent);
+  --color-mist: var(--bimi-mist);
+  --color-indigo-ink: var(--bimi-indigo-ink);
+  --shadow-liquid: var(--bimi-liquid-shadow);
+  --radius-card: 23px;
+  --radius-hero: 30px;
+  --ease-touch: cubic-bezier(.2,.75,.25,1);
+  --animate-skeleton-sweep: skeleton-sweep 1.7s ease-in-out infinite;
+  --animate-bimi-enter: bimi-enter 300ms var(--ease-touch) both;
+  --animate-bimi-spark: bimi-spark 850ms var(--ease-touch) both;
+  --animate-bimi-score: bimi-score 380ms var(--ease-touch) both;
+  --animate-bimi-insight: bimi-insight 460ms var(--ease-touch) both;
+  --animate-bimi-arrive: bimi-arrive 360ms var(--ease-touch) backwards;
+  --animate-bimi-tick: bimi-tick 260ms var(--ease-touch);
+  --animate-bimi-plot: bimi-plot 600ms var(--ease-touch);
+}
+
+@keyframes skeleton-sweep {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(110%); }
+}
+
+@keyframes bimi-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes bimi-spark {
+  0% { transform: translateY(5px) scale(.94); }
+  55% { transform: translateY(-5px) scale(1.04); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes bimi-score {
+  45% { transform: scale(1.055); }
+}
+
+@keyframes bimi-insight {
+  0% { transform: translateY(4px); }
+  60% { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes bimi-arrive {
+  from { translate: 0 7px; }
+  to { translate: 0 0; }
+}
+
+@keyframes bimi-tick {
+  0% { scale: .7; }
+  55% { scale: 1.16; }
+  100% { scale: 1; }
+}
+
+@keyframes bimi-plot {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar { display: none; }
+
+  :root {
+    color-scheme: light;
+    --bimi-canvas: #fbf9f6;
+    --bimi-panel: #fffefa;
+    --bimi-ink: #262323;
+    --bimi-muted: #605654;
+    --bimi-line: #e1d8d2;
+    --bimi-brand: #554274;
+    --bimi-lavender: #eee6fa;
+    --bimi-lime-glass: #e8efd8;
+    --bimi-glass: #ffffff85;
+    --bimi-sheen: #ffffffc9;
+    --bimi-mist: #dcebf6;
+    --bimi-indigo-ink: #35449a;
+    --bimi-atmosphere: radial-gradient(ellipse at 8% 0%, #e0cdf6 0%, transparent 54%), radial-gradient(ellipse at 96% 13%, #bddfed 0%, transparent 56%), radial-gradient(ellipse at 90% 90%, #f8d7da 0%, transparent 57%);
+    --bimi-liquid-shadow: inset 0 1px 1px #ffffffe6, inset 0 -2px 4px #7f66951f, 0 10px 26px -12px #4b3b7370;
+    --bimi-blush: #f9dfdf;
+    --bimi-peach: #f7ead6;
+    --bimi-agenda: #e6edd9;
+    --bimi-agenda-accent: #394e32;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --bimi-canvas: #181728;
+    --bimi-panel: #27253e;
+    --bimi-ink: #f7f5ff;
+    --bimi-muted: #cec9ea;
+    --bimi-line: #464264;
+    --bimi-brand: #cdc3ff;
+    --bimi-lavender: #373057;
+    --bimi-lime-glass: #303524;
+    --bimi-glass: #252438ad;
+    --bimi-sheen: #f4f1ff38;
+    --bimi-mist: #273f53;
+    --bimi-indigo-ink: #c3c9ff;
+    --bimi-atmosphere: radial-gradient(ellipse at 8% 0%, #35304e 0%, transparent 50%), radial-gradient(ellipse at 100% 20%, #213c4e 0%, transparent 58%);
+    --bimi-liquid-shadow: inset 0 1px 1px #ffffff25, inset 0 -1px 2px #0004, 0 10px 24px -12px #000a;
+    --bimi-blush: #493651;
+    --bimi-peach: #47372f;
+    --bimi-agenda: #2b403d;
+    --bimi-agenda-accent: #a9e0cd;
+  }
+
+  body {
+    background: var(--bimi-atmosphere) fixed, var(--bimi-canvas);
+    color: var(--bimi-ink);
+  }
+  button { cursor: pointer; }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
