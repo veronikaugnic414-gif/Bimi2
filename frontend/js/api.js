@@ -144,6 +144,12 @@ export const api = {
     resetExpenses: () => 
         fetch(`${API_BASE_URL}/finance/reset`, { method: 'DELETE' }).then(res => res.json()),
 
+    getGamificationProgress: async (userId) => {
+        const response = await fetch(`${API_BASE_URL}/gamification/progress/${encodeURIComponent(userId)}`);
+        if (!response.ok) throw new Error('Не вдалося завантажити досягнення');
+        return response.json();
+    },
+
     // --- 🏆 ПОІНТИ ТА ОБОВ'ЯЗКИ ---
     getPointsSummary: (userId) => 
         fetch(`${API_BASE_URL}/points/summary?current_user_id=${userId}`).then(res => res.json()),
