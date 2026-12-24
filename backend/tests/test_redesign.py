@@ -107,9 +107,18 @@ class RedesignTests(unittest.TestCase):
         db = Mock()
         db.rpc.return_value.execute.side_effect = api.APIError({"code":"42501","message":"permission denied"})
         with patch.object(api,"supabase",db), patch.object(api,"rows") as slow:
-            with self.assertRaises(api.APIError):
+            with self.assertRaises(HTTPException) as error:
                 api.state(date(2026,12,25))
+            self.assertEqual(error.exception.status_code,503)
+            self.assertIn('Supabase key', error.exception.detail)
         slow.assert_not_called()
+
+    def test_database_schema_failure_is_explicit(self):
+        with patch.object(api,"read_snapshot",side_effect=api.APIError({"code":"42P01","message":"missing table"})):
+            with self.assertRaises(HTTPException) as error:
+                api.state(date(2026,12,25))
+        self.assertEqual(error.exception.status_code,503)
+        self.assertIn("SQL migrations", error.exception.detail)
 
     def test_batch_insert_single_request(self):
         db = Mock()

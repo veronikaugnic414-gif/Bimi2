@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter, time
 import logging
 from postgrest.exceptions import APIError
+from httpx import RequestError
 from zoneinfo import ZoneInfo
 from typing import Annotated, Literal
 from uuid import UUID
@@ -151,7 +152,21 @@ def read_snapshot(day: Date):
 
 @router.get("/state")
 def state(day: Date):
-    raw = read_snapshot(day)
+    try:
+        raw = read_snapshot(day)
+    except APIError as exc:
+        # Translate database failures before they reach Starlette's outer 500
+        # handler, which may omit CORS headers and look like a network timeout.
+        code = str(exc.code)
+        logger.warning("household snapshot failed: database code %s", code)
+        if code in ("42P01", "42703", "PGRST204", "PGRST205"):
+            raise HTTPException(503, "Household database schema is incomplete. Apply the Bimi SQL migrations in Supabase.") from None
+        if code == "42501":
+            raise HTTPException(503, "The backend cannot read the household database. Check the server Supabase key and RPC permissions.") from None
+        raise HTTPException(503, "The household database is temporarily unavailable. Check Supabase and Render logs.") from None
+    except RequestError:
+        logger.warning("household snapshot: database network request failed")
+        raise HTTPException(503, "The backend is online but cannot connect to Supabase. Try again or check the database status.") from None
     data = {kind: [to_entry(kind, row) for row in raw[kind]] for kind in TABLES}
     data["logs"].reverse()
     settings = raw["settings"]
