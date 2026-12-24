@@ -41,6 +41,25 @@ class RedesignTests(unittest.TestCase):
             self.assertEqual(e.exception.status_code, 401)
             api.authorize("correct")
 
+    def test_remembered_device_credential(self):
+        with patch.dict("os.environ", {"BIMI_HOUSEHOLD_KEY": "correct", "SUPABASE_KEY": "server-only-test-secret", "BIMI_DEVICE_SIGNING_SECRET": ""}):
+            self.assertIsNone(api.issue_device_token("wrong"))
+            token = api.issue_device_token("correct")
+            self.assertTrue(token)
+            self.assertNotIn("correct", token)
+            api.authorize(x_household_token=token)
+            with self.assertRaises(HTTPException):
+                api.authorize(x_household_token=token + "x")
+            with patch.object(api, "time", return_value=api.time() + api.DEVICE_LIFETIME + 1):
+                with self.assertRaises(HTTPException):
+                    api.authorize(x_household_token=token)
+            with patch.dict("os.environ", {"BIMI_HOUSEHOLD_KEY": "rotated"}):
+                with self.assertRaises(HTTPException):
+                    api.authorize(x_household_token=token)
+            with patch.dict("os.environ", {"SUPABASE_KEY": "rotated-service-secret"}):
+                with self.assertRaises(HTTPException):
+                    api.authorize(x_household_token=token)
+
     def test_expense_and_fridge_dates(self):
         e = api.Entry(name="Groceries", member="dasha", date=date(2026,12,25), amount=125.50)
         self.assertEqual(api.payload("finance", e)["expense_date"], "2026-12-25")
@@ -88,9 +107,18 @@ class RedesignTests(unittest.TestCase):
         db = Mock()
         db.rpc.return_value.execute.side_effect = api.APIError({"code":"42501","message":"permission denied"})
         with patch.object(api,"supabase",db), patch.object(api,"rows") as slow:
-            with self.assertRaises(api.APIError):
+            with self.assertRaises(HTTPException) as error:
                 api.state(date(2026,12,25))
+            self.assertEqual(error.exception.status_code,503)
+            self.assertIn('Supabase key', error.exception.detail)
         slow.assert_not_called()
+
+    def test_database_schema_failure_is_explicit(self):
+        with patch.object(api,"read_snapshot",side_effect=api.APIError({"code":"42P01","message":"missing table"})):
+            with self.assertRaises(HTTPException) as error:
+                api.state(date(2026,12,25))
+        self.assertEqual(error.exception.status_code,503)
+        self.assertIn("SQL migrations", error.exception.detail)
 
     def test_batch_insert_single_request(self):
         db = Mock()

@@ -1,25 +1,72 @@
 """Persistent API for the redesigned household client."""
 from datetime import date as Date, datetime
 from concurrent.futures import ThreadPoolExecutor
-from time import perf_counter
+from time import perf_counter, time
 import logging
 from postgrest.exceptions import APIError
+from httpx import RequestError
 from zoneinfo import ZoneInfo
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 import os
 import hmac
+import secrets
 import re
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from app.database import supabase
 
-def authorize(x_household_key: str = Header(default="")):
+# Device credentials are signed with the server-only Supabase secret and bound
+# to the current household key. Never persist the raw household password.
+DEVICE_LIFETIME = 365 * 24 * 60 * 60
+
+def _device_secret(household_key: str) -> bytes | None:
+    secret = os.getenv("BIMI_DEVICE_SIGNING_SECRET") or os.getenv("SUPABASE_KEY")
+    if not secret:
+        return None
+    return hmac.digest(secret.encode(), b"bimi-device-v1:" + household_key.encode(), "sha256")
+
+def issue_device_token(raw_key: str) -> str | None:
+    household_key = os.getenv("BIMI_HOUSEHOLD_KEY", "")
+    if not household_key or not hmac.compare_digest(household_key.encode(), raw_key.encode()):
+        return None
+    secret = _device_secret(household_key)
+    if secret is None:
+        return None
+    payload = f"v1.{int(time()) + DEVICE_LIFETIME}.{secrets.token_urlsafe(24)}"
+    signature = hmac.digest(secret, payload.encode(), "sha256").hex()
+    return f"{payload}.{signature}"
+
+def valid_device_token(token: str, household_key: str) -> bool:
+    if not isinstance(token, str) or len(token) > 256:
+        return False
+    secret = _device_secret(household_key)
+    if secret is None:
+        return False
+    try:
+        version, expiry, nonce, signature = token.split(".")
+        if version != "v1" or not nonce or not expiry.isascii() or not expiry.isdigit():
+            return False
+        now = int(time())
+        if not now < int(expiry) <= now + DEVICE_LIFETIME:
+            return False
+        expected = hmac.digest(secret, f"{version}.{expiry}.{nonce}".encode(), "sha256").hex()
+        return hmac.compare_digest(expected.encode(), signature.encode())
+    except (ValueError, UnicodeError):
+        return False
+
+def authorize(
+    x_household_key: Annotated[str, Header()] = "",
+    x_household_token: Annotated[str, Header()] = "",
+):
     key = os.getenv("BIMI_HOUSEHOLD_KEY")
     if not key:
         raise HTTPException(503, "Household access key has not been configured on the server.")
-    if not hmac.compare_digest(key.encode(), x_household_key.encode()):
-        raise HTTPException(401, "Enter your household access key.")
+    if hmac.compare_digest(key.encode(), x_household_key.encode()):
+        return
+    if x_household_token and valid_device_token(x_household_token, key):
+        return
+    raise HTTPException(401, "Enter your household access key.")
 
 router = APIRouter(prefix="/v2", tags=["Bimi redesign"], dependencies=[Depends(authorize)])
 Member = Literal["veronika", "dasha"]
@@ -105,7 +152,21 @@ def read_snapshot(day: Date):
 
 @router.get("/state")
 def state(day: Date):
-    raw = read_snapshot(day)
+    try:
+        raw = read_snapshot(day)
+    except APIError as exc:
+        # Translate database failures before they reach Starlette's outer 500
+        # handler, which may omit CORS headers and look like a network timeout.
+        code = str(exc.code)
+        logger.warning("household snapshot failed: database code %s", code)
+        if code in ("42P01", "42703", "PGRST204", "PGRST205"):
+            raise HTTPException(503, "Household database schema is incomplete. Apply the Bimi SQL migrations in Supabase.") from None
+        if code == "42501":
+            raise HTTPException(503, "The backend cannot read the household database. Check the server Supabase key and RPC permissions.") from None
+        raise HTTPException(503, "The household database is temporarily unavailable. Check Supabase and Render logs.") from None
+    except RequestError:
+        logger.warning("household snapshot: database network request failed")
+        raise HTTPException(503, "The backend is online but cannot connect to Supabase. Try again or check the database status.") from None
     data = {kind: [to_entry(kind, row) for row in raw[kind]] for kind in TABLES}
     data["logs"].reverse()
     settings = raw["settings"]

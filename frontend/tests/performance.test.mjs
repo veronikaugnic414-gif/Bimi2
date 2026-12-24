@@ -6,6 +6,8 @@ const vite = await createServer({server: {middlewareMode: true}, appType: 'custo
 try {
   const storage = new Map()
   globalThis.sessionStorage = {getItem: k => storage.get(k) ?? null, setItem: (k,v) => storage.set(k,String(v)), removeItem: k => storage.delete(k)}
+  const deviceStorage = new Map()
+  globalThis.localStorage = {getItem: k => deviceStorage.get(k) ?? null, setItem: (k,v) => deviceStorage.set(k,String(v)), removeItem: k => deviceStorage.delete(k)}
   const api = await vite.ssrLoadModule('/src/api.ts')
   await test('session cache requires a key, omits mood notes, and clears on key change', () => {
     api.clearSnapshot()
@@ -20,11 +22,40 @@ try {
     api.setKey('different-key')
     assert.equal(api.readSnapshot(),null)
   })
+  await test('successful first sync exchanges password for persistent device token', async () => {
+    api.setKey('one-time-password')
+    const original = globalThis.fetch
+    const seen = []
+    globalThis.fetch = async (_, init) => {
+      seen.push(init.headers)
+      return new Response(JSON.stringify({data:{},moods:{}}), {headers:{'content-type':'application/json','X-Bimi-Device-Token':'signed-device-token'}})
+    }
+    try {
+      await api.request('/state?day=2026-12-25')
+      assert.equal(seen[0]['X-Household-Key'],'one-time-password')
+      assert.ok(![...deviceStorage.values(),...storage.values()].includes('one-time-password'))
+      storage.clear() // simulate closing and reopening the app
+      assert.equal(api.getKey(),'signed-device-token')
+      await api.request('/state?day=2026-12-25')
+      assert.equal(seen[1]['X-Household-Token'],'signed-device-token')
+      assert.equal(seen[1]['X-Household-Key'],undefined)
+      api.clearCredentials()
+      assert.equal(api.getKey(),'')
+      assert.equal(deviceStorage.size,0)
+    } finally {globalThis.fetch=original}
+  })
+  await test('temporary backend failure preserves remembered credential', async () => {
+    api.setKey('still-valid-key')
+    const original = globalThis.fetch
+    globalThis.fetch = async () => new Response(JSON.stringify({detail:'Service unavailable'}), {status:503,headers:{'content-type':'application/json'}})
+    try { await assert.rejects(api.request('/state?day=2026-12-25'), {status:503}); assert.equal(api.getKey(),'still-valid-key') } finally {globalThis.fetch=original}
+  })
   await test('401 clears cached data', async () => {
+    api.setKey('expired-key')
     api.cacheSnapshot({data:{},moods:{}})
     const original = globalThis.fetch
     globalThis.fetch = async () => new Response(JSON.stringify({detail:'Invalid key'}), {status:401,headers:{'content-type':'application/json'}})
-    try { await assert.rejects(api.request('/state'), {status:401}); assert.equal(api.readSnapshot(),null) } finally {globalThis.fetch=original}
+    try { await assert.rejects(api.request('/state'), {status:401}); assert.equal(api.readSnapshot(),null); assert.equal(api.getKey(),'') } finally {globalThis.fetch=original}
   })
   await test('a mutation is not retried on ambiguous failure',async()=>{
     const original=globalThis.fetch; let calls=0
