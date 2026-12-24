@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request, Response, Depends
 import os
 from time import perf_counter
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,16 +36,16 @@ app.add_middleware(
 )
 
 # Підключаємо всі роутери
-app.include_router(users.router)
-app.include_router(finance.router)
-app.include_router(shopping.router)
-app.include_router(calendar.router)
-app.include_router(menu.router)
-app.include_router(recipes.router)
-app.include_router(fridge.router)
-app.include_router(dashboard.router)
-app.include_router(notifications.router)
-app.include_router(points.router)
+app.include_router(users.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(finance.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(shopping.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(calendar.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(menu.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(recipes.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(fridge.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(dashboard.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(notifications.router, dependencies=[Depends(redesign.authorize)])
+app.include_router(points.router, dependencies=[Depends(redesign.authorize)])
 app.include_router(gamification.router)
 app.include_router(redesign.router)
 
@@ -62,7 +62,7 @@ def root():
 async def private_api_timing(request: Request, call_next):
     started = perf_counter()
     response = await call_next(request)
-    if request.url.path.startswith("/v2/") or request.url.path.startswith("/gamification/"):
+    if request.url.path not in ("/", "/healthz", "/docs", "/redoc", "/openapi.json"):
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["Server-Timing"] = f"app;dur={(perf_counter()-started)*1000:.1f}"
     # A successful authenticated state request doubles as device registration.
