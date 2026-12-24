@@ -1,4 +1,4 @@
-import { request, ApiError, setKey } from './api'
+import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot } from './api'
 import { AchievementArt } from './AchievementArt'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
@@ -586,7 +586,6 @@ function MoodCheckIn({ member, date, values, onSave }: { member: Member; date: s
   return <section aria-labelledby="mood-title" className={`${card} space-y-3 p-3 sm:p-4`}>
     <div className="flex items-center justify-between gap-2">
       <h2 id="mood-title" className="min-w-0 text-xl font-medium tracking-tight">Mood check-in</h2>
-      <span className="shrink-0 rounded-full bg-glass px-2 py-1 text-xs font-medium text-muted">Demo</span>
     </div>
     <ul className="grid grid-cols-2 gap-2">{people.map(person => {
       const entry = todayMood(person.id)
@@ -852,9 +851,10 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
 function App() {
   const [tab, setTab] = useState(getTab)
   const [entryOpen, setEntryOpen] = useState(isEntryRoute)
-  const [data, setData] = useState(emptyData)
-  const [watered, setWatered] = useState<WateringLog>({})
-  const [plants, setPlants] = useState<Plant[]>([])
+  const [initialCache] = useState(() => readSnapshot<Snapshot>())
+  const [data, setData] = useState(() => initialCache?.snapshot.data ?? emptyData())
+  const [watered, setWatered] = useState<WateringLog>(() => initialCache?.snapshot.watered ?? {})
+  const [plants, setPlants] = useState<Plant[]>(() => initialCache?.snapshot.plants ?? [])
   const [plantEdit, setPlantEdit] = useState<Plant | null>(null)
   const [member, setMember] = useState<Member>(() => sessionStorage.getItem('bimi-profile') === 'dasha' ? 'dasha' : 'veronika')
   const [moodLog, setMoodLog] = useState<MoodLog>({})
@@ -882,22 +882,60 @@ function App() {
   const date = keyDate(now)
   const plantsDue = plants.filter(plant => plantSchedule(plant, now, watered).due).length
   const [loading, setLoading] = useState(true)
+  const [hasSnapshot, setHasSnapshot] = useState(Boolean(initialCache))
+  const [syncedAt, setSyncedAt] = useState(initialCache?.timestamp ?? 0)
+  const [slow, setSlow] = useState(false)
   const [failure, setFailure] = useState('')
   const [needsKey, setNeedsKey] = useState(false)
   const [busy, setBusy] = useState(false)
-  const queue = useRef<Promise<void>>(Promise.resolve())
-  const latest = useRef<Data>(emptyData())
-  const refresh = async () => {
-    const state = await request<Snapshot>(`/state?day=${keyDate(new Date())}`)
-    latest.current = state.data; setData(state.data); setPlants(state.plants); setWatered(state.watered); setMoodLog(state.moods)
-    setNeedsKey(false); setLoading(false)
+  const ready = useRef(false)
+  const inFlight = useRef<Promise<void> | null>(null)
+  const pending = useRef(false)
+  const latest = useRef<Data>(initialCache?.snapshot.data ?? emptyData())
+  useEffect(() => { warmBackend() }, [])
+  useEffect(() => {
+    if (!loading) { setSlow(false); return }
+    const timer = window.setTimeout(() => setSlow(true), 2500)
+    return () => window.clearTimeout(timer)
+  }, [loading])
+  const refresh = () => {
+    if (inFlight.current) return inFlight.current
+    const run = async () => {
+      const state = await request<Snapshot>(`/state?day=${keyDate(new Date())}`)
+      latest.current = state.data; setData(state.data); setPlants(state.plants); setWatered(state.watered); setMoodLog(state.moods)
+      cacheSnapshot(state); setSyncedAt(Date.now()); setHasSnapshot(true)
+      ready.current = true; setNeedsKey(false); setLoading(false)
+    }
+    inFlight.current = run().finally(() => { inFlight.current = null })
+    return inFlight.current
   }
-  const report = (error: unknown) => { setNeedsKey(error instanceof ApiError && error.status === 401); setFailure(error instanceof Error ? error.message : 'Connection unavailable.') }
-  const load = () => { setLoading(true); setFailure(''); void refresh().catch(report) }
+  const report = (error: unknown) => {
+    const unauthorized = error instanceof ApiError && [401,403].includes(error.status)
+    if (unauthorized) { clearSnapshot(); setHasSnapshot(false); setData(emptyData()); setPlants([]); setWatered({}); setMoodLog({}); ready.current = false }
+    setNeedsKey(unauthorized); setFailure(error instanceof Error ? error.message : 'Connection unavailable.')
+  }
+  const load = () => {
+    if (!getKey()) { setNeedsKey(true); setLoading(false); setFailure('Enter your household access key.'); return }
+    if (pending.current) return
+    ready.current = false; setNeedsKey(false); setLoading(true); setFailure('')
+    void refresh().catch(error => { report(error); setLoading(false) })
+  }
   useEffect(() => { if (!entryOpen) load() }, [entryOpen, date])
+  useEffect(() => {
+    const online = () => { if (!entryOpen && !pending.current) load() }
+    // Only update when a human returns to the app or the connection comes back.
+    const visible = () => { if (document.visibilityState === 'visible' && Date.now() - syncedAt > 60000) online() }
+    window.addEventListener('online', online); document.addEventListener('visibilitychange', visible)
+    return () => { window.removeEventListener('online', online); document.removeEventListener('visibilitychange', visible) }
+  }, [entryOpen, syncedAt])
   const write = (operation: () => Promise<unknown>) => {
-    setBusy(true); setFailure('')
-    queue.current = queue.current.then(async () => { try { await operation(); await refresh() } catch (error) { report(error); try { await refresh() } catch { /* retain last confirmed state */ } } finally { setBusy(false) } })
+    if (!ready.current || pending.current) { setFailure('Wait for synchronization before making changes.'); return }
+    pending.current = true; setBusy(true); setFailure('')
+    void (async () => {
+      try { await operation(); await refresh() }
+      catch (error) { ready.current = false; report(error); try { await refresh() } catch { /* retain last confirmed state */ } }
+      finally { pending.current = false; setBusy(false) }
+    })()
   }
   const logWatering = (plant: string) => write(() => request('/water', 'POST', { plant, date, watered: !watered[plant]?.includes(date) }))
   const menuWeek = menuWeekKey ? fromKey(menuWeekKey) : mondayOf(now)
@@ -937,11 +975,19 @@ function App() {
   }
   const mutate = (list: List | 'chores' | 'logs', fn: (items: Entry[]) => Entry[]) => write(async () => {
     const before = latest.current[list], after = fn(before)
-    for (const old of before) if (!after.some(item => item.id === old.id)) await request(`/entries/${list}/${old.id}`, 'DELETE')
+    const previous = new Map(before.map(item => [item.id,item]))
+    const remaining = new Set(after.map(item => item.id))
+    const deleted = before.filter(item => !remaining.has(item.id))
+    const added = after.filter(item => !previous.has(item.id))
+    if (deleted.length > 1) {
+      for (let i=0;i<deleted.length;i+=100) await request(`/entries/${list}/batch`, 'POST', {delete: deleted.slice(i,i+100).map(item => item.id)})
+    } else if (deleted.length) await request(`/entries/${list}/${deleted[0].id}`, 'DELETE')
+    if (added.length > 1 && list !== 'logs') {
+      for (let i=0;i<added.length;i+=100) await request(`/entries/${list}/batch`, 'POST', {create: added.slice(i,i+100)})
+    } else for (const item of added) await request(`/entries/${list}`, 'POST', item)
     for (const item of after) {
-      const old = before.find(value => value.id === item.id)
-      if (!old) await request(`/entries/${list}`, 'POST', item)
-      else if (JSON.stringify(old) !== JSON.stringify(item)) await request(`/entries/${list}/${item.id}`, 'PUT', item)
+      const old = previous.get(item.id)
+      if (old && JSON.stringify(old) !== JSON.stringify(item)) await request(`/entries/${list}/${item.id}`, 'PUT', item)
     }
   })
   const toggle = (list: List | 'chores', id: string) => mutate(list, items => items.map(item => item.id === id ? { ...item, done: !item.done } : item))
@@ -1072,12 +1118,14 @@ function App() {
   </div>
   const currentModule = moduleById(tab)
   if (entryOpen) return <EntryScreen onChoose={selectProfile} />
-  if (loading && failure || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><h1 className="text-3xl font-medium">bimi.</h1><p role="alert">{failure}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">Household access key<input name="key" type="password" required className={field}/></label><button className={primary}>Connect</button></form> : <button className={primary} onClick={load}>Try again</button>}<button className={secondary} onClick={returnToEntry}>Back</button></section></main>
+  if ((!hasSnapshot && !loading && failure) || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><h1 className="text-3xl font-medium">bimi.</h1><p role="alert">{failure}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">Household access key<input name="key" type="password" required className={field}/></label><button className={primary}>Connect</button></form> : <button className={primary} onClick={load}>Try again</button>}<button className={secondary} onClick={returnToEntry}>Back</button></section></main>
   const profileButton = <button type="button" onClick={() => setDialog('profile')} aria-haspopup="dialog" aria-label={`Profile — ${name.name}`} title="Profile" className={roundLink}><Avatar id={member} className="size-12 text-base" /></button>
   return <div className="min-h-dvh" aria-busy={busy}>
     <main id="main" tabIndex={-1} className={`mx-auto max-w-[1240px] space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
+        {loading && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{hasSnapshot ? `Last synced ${new Date(syncedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}. Updating — read only.` : slow ? 'Connecting to the server. The free server may need about a minute to wake up.' : 'Connecting to your household…'}</p>}
+        {!loading && hasSnapshot && !ready.current && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Last confirmed data · read only until the server reconnects.</p>}
         {failure && <p role="alert" className="rounded-xl bg-blush p-3">{failure} <button className={textAction} onClick={load}>Refresh</button></p>}{busy && <p role="status" className="text-sm text-muted">Saving…</p>}
-        {loading ? <Skeleton dashboard={tab === 'dashboard'} /> : tab === 'dashboard' ? <>
+        {loading && !hasSnapshot ? <Skeleton dashboard={tab === 'dashboard'} /> : tab === 'dashboard' ? <>
           <h1 className="min-w-0 text-[clamp(1.35rem,6vw,2.25rem)] leading-snug font-medium tracking-tight">Hi, <span className="whitespace-nowrap">{name.greeting}!</span></h1>
           <div className={`${arrive} grid gap-3 md:grid-cols-2 md:items-stretch`}>
             <a href={href('food')} onClick={e => { e.preventDefault(); go('food') }} className={`${feedback} grid min-h-[156px] grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] items-center rounded-hero border border-sheen bg-linear-to-br from-lavender/90 via-blush/70 to-peach/75 px-5 shadow-liquid hover:outline hover:outline-brand sm:px-7`}>
@@ -1103,7 +1151,7 @@ function App() {
             <Icon name="broom" size={20} /><span className="mr-auto font-medium">Checklist</span><span className="sr-only">Duty: {members.find(person => person.id === duty)?.name}</span>{duty && <Avatar id={duty} className="size-6" />}<span className="text-sm text-muted tabular-nums" aria-label={`${cleaned} of ${data.chores.length} done`}>{cleaned}/{data.chores.length}</span><Icon name="right" size={17} />
           </button>
           <HomeInsights cleaned={cleaned} chores={data.chores.length} bought={data.shopping.length - remaining} shopping={data.shopping.length} budgetUsed={percent} />
-          <MoodCheckIn key={member} member={member} date={date} values={moodLog} onSave={entry => write(() => request('/mood', 'PUT', { ...entry, member }))} />
+          {!loading && ready.current && <MoodCheckIn key={member} member={member} date={date} values={moodLog} onSave={entry => write(() => entry ? request('/mood', 'PUT', { ...entry, member }) : request(`/mood/${member}/${date}`, 'DELETE'))} />}
         </> : tab === 'plants' ? <Plants now={now} records={plants} watered={watered} onWater={logWatering} onEdit={plant => { setPlantEdit(plant); setDialog('plantEditor') }} /> : tab === 'food' ? kitchen('menu') : isKitchenTab(tab) ? kitchen(tab) : tab === 'calendar' ? <>
           <Calendar now={now} chosen={selected} select={setSelected} events={data.calendar} add={openEvent} edit={item => openEvent(item.date ?? selected, item)} settings={() => setDialog('calendarSettings')} notice={notice} />
         </> : tab === 'points' ? <Points member={member} scores={{ veronika: pointsFor('veronika'), dasha: pointsFor('dasha') }} tasks={data.points} history={data.logs}
@@ -1128,7 +1176,7 @@ function App() {
         <span className="min-w-0 wrap-anywhere">{item.title}</span>
       </a></li>
     })}</ul></nav></Modal>}
-    {dialog === 'profile' && <Modal title="Profile" close={() => setDialog(null)}><div className="grid gap-2">{members.map(person => <button key={person.id} aria-pressed={person.id === member} onClick={() => { setMember(person.id); setDialog(null) }} className={`${secondary} justify-start`}><Avatar id={person.id} className="size-8" />{person.name}{person.id === member && <Icon name="check" className="ml-auto text-brand" />}</button>)}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => setDark(value => !value)} aria-pressed={dark} className={secondary}><Icon name={dark ? 'sun' : 'moon'} size={19} />Dark mode</button><button type="button" onClick={returnToEntry} className={textAction}>Back to sign-in <Icon name="arrow" size={16} /></button></div><p className="text-sm text-muted">Demo data · this session</p></Modal>}
+    {dialog === 'profile' && <Modal title="Profile" close={() => setDialog(null)}><div className="grid gap-2">{members.map(person => <button key={person.id} aria-pressed={person.id === member} onClick={() => { sessionStorage.setItem('bimi-profile', person.id); setMember(person.id); setDialog(null) }} className={`${secondary} justify-start`}><Avatar id={person.id} className="size-8" />{person.name}{person.id === member && <Icon name="check" className="ml-auto text-brand" />}</button>)}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => setDark(value => !value)} aria-pressed={dark} className={secondary}><Icon name={dark ? 'sun' : 'moon'} size={19} />Dark mode</button><button type="button" onClick={returnToEntry} className={textAction}>Back to sign-in <Icon name="arrow" size={16} /></button></div></Modal>}
     {dialog === 'calendarSettings' && <Modal title="Calendar" close={() => setDialog(null)} sheet>
       <h3 className="text-base font-medium">Duty schedules</h3>
       <div className="flex flex-wrap gap-2">{([['daily', 'Daily'], ['three', 'Every 3 days'], ['weekly', 'Weekly'], ['saturday', 'Saturdays']] as const).map(([mode, title]) => <button key={mode} type="button" className={secondary} onClick={() => schedule(mode)}>{title}</button>)}</div>

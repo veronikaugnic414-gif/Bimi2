@@ -1,5 +1,9 @@
 """Persistent API for the redesigned household client."""
 from datetime import date as Date, datetime
+from concurrent.futures import ThreadPoolExecutor
+from time import perf_counter
+import logging
+from postgrest.exceptions import APIError
 from zoneinfo import ZoneInfo
 from typing import Literal
 from uuid import UUID
@@ -71,17 +75,46 @@ def to_entry(kind, row):
         e.update(name=row["task_name"], done=bool(row.get("is_completed")))
     return {k:v for k,v in e.items() if v is not None}
 
+# A bounded pool limits concurrent HTTP requests when the SQL migration is not yet installed.
+_snapshot_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="bimi-snapshot")
+logger = logging.getLogger(__name__)
+
+def read_snapshot(day: Date):
+    started = perf_counter()
+    try:
+        result = supabase.rpc("bimi_household_snapshot", {"p_day": day.isoformat()}).execute().data
+        if not isinstance(result, dict):
+            raise HTTPException(502, "Invalid household snapshot.")
+        logger.info("household snapshot rpc in %.0fms", (perf_counter()-started)*1000)
+        return result
+    except APIError as exc:
+        # Only missing function may use legacy fallback. Authentication and
+        # database errors must propagate, never turn into empty records.
+        if exc.code not in ("PGRST202", "42883"):
+            raise
+    requests = {**{kind: (table, "id", {}) for kind, table in TABLES.items()},
+                "settings": ("bimi_settings","id",{}),
+                "plants": ("bimi_plants","id",{}),
+                "watering": ("bimi_watering","day",{}),
+                "moods": ("bimi_moods","user_id",{"day": day.isoformat()})}
+    futures = {kind: _snapshot_pool.submit(rows, table, order, **filters)
+               for kind,(table,order,filters) in requests.items()}
+    result = {kind: future.result() for kind,future in futures.items()}
+    logger.info("household snapshot fallback in %.0fms", (perf_counter()-started)*1000)
+    return result
+
 @router.get("/state")
 def state(day: Date):
-    data = {kind: [to_entry(kind, row) for row in rows(table)] for kind,table in TABLES.items()}
+    raw = read_snapshot(day)
+    data = {kind: [to_entry(kind, row) for row in raw[kind]] for kind in TABLES}
     data["logs"].reverse()
-    settings = rows("bimi_settings")
+    settings = raw["settings"]
     data["limit"] = float(settings[0]["monthly_limit"]) if settings else 11000
-    plants = [{"id": str(p["id"]), "name": p["name"], "room": p["room"], "firstWatering": p["first_watering"], "cycle": p["cycle"], "tone": p["tone"], "light": p["light"], "tip": p["tip"]} for p in rows("bimi_plants")]
+    plants = [{"id": str(p["id"]), "name": p["name"], "room": p["room"], "firstWatering": p["first_watering"], "cycle": p["cycle"], "tone": p["tone"], "light": p["light"], "tip": p["tip"]} for p in raw["plants"]]
     watered = {}
-    for w in rows("bimi_watering", "day"):
+    for w in raw["watering"]:
         watered.setdefault(str(w["plant_id"]), []).append(w["day"])
-    moods = {NAMES[m["user_id"]]: {"date": m["day"], "mood": m["mood"], "note": m["note"], "support": m["support"]} for m in rows("bimi_moods", "user_id", day=day.isoformat()) if m["user_id"] in NAMES}
+    moods = {NAMES[m["user_id"]]: {"date": m["day"], "mood": m["mood"], "note": m["note"], "support": m["support"]} for m in raw["moods"] if m["user_id"] in NAMES}
     return {"data": data, "plants": plants, "watered": watered, "moods": moods}
 
 class Entry(BaseModel):
@@ -137,6 +170,24 @@ def create(kind: ListName, entry: Entry):
     supabase.table(TABLES[kind]).insert(payload(kind, entry)).execute()
     return {"ok": True}
 
+class Batch(BaseModel):
+    create: list[Entry] = Field(default_factory=list, max_length=100)
+    delete: list[int] = Field(default_factory=list, max_length=100)
+
+@router.post("/entries/{kind}/batch")
+def batch(kind: ListName, batch: Batch):
+    # UI never combines inserts and deletes; reject mixed changes to avoid
+    # cross-request partial success. PostgreSQL insert/delete are atomic individually.
+    if batch.create and batch.delete:
+        raise HTTPException(422, "Send additions and removals separately.")
+    if batch.create:
+        if kind == "logs":
+            raise HTTPException(422, "Log one completed chore at a time.")
+        supabase.table(TABLES[kind]).insert([payload(kind, entry) for entry in batch.create]).execute()
+    elif batch.delete:
+        supabase.table(TABLES[kind]).delete().in_("id", batch.delete).execute()
+    return {"ok": True}
+
 @router.put("/entries/{kind}/{id}")
 def update(kind: ListName, id: int, entry: Entry):
     if kind == "logs": raise HTTPException(405, "Point logs cannot be edited.")
@@ -190,6 +241,11 @@ class Mood(BaseModel):
 def mood(entry: Mood):
     row = {"user_id": USERS[entry.member], "day": entry.date.isoformat(), "mood": entry.mood, "note": entry.note, "support": entry.support}
     supabase.table("bimi_moods").upsert(row, on_conflict="user_id,day").execute()
+    return {"ok": True}
+
+@router.delete("/mood/{member}/{day}")
+def clear_mood(member: Member, day: Date):
+    supabase.table("bimi_moods").delete().eq("user_id", USERS[member]).eq("day", day.isoformat()).execute()
     return {"ok": True}
 
 class Limit(BaseModel):

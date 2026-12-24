@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+import os
+from time import perf_counter
 from fastapi.middleware.cors import CORSMiddleware
 from app.scheduler import start_scheduler
 from app.routers import (
@@ -29,6 +31,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    max_age=3600,
+    expose_headers=["Server-Timing"],
 )
 
 # Підключаємо всі роутери
@@ -47,8 +51,24 @@ app.include_router(redesign.router)
 
 @app.on_event("startup")
 def startup_event():
-    start_scheduler()
+    if os.getenv('BIMI_ENABLE_LEGACY_SCHEDULER', '1') == '1':
+        start_scheduler()
 
 @app.get("/")
 def root():
     return {"status": "ok", "message": "Household API працює бездоганно!"}
+
+@app.middleware("http")
+async def private_api_timing(request: Request, call_next):
+    started = perf_counter()
+    response = await call_next(request)
+    if request.url.path.startswith("/v2/") or request.url.path.startswith("/gamification/"):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Server-Timing"] = f"app;dur={(perf_counter()-started)*1000:.1f}"
+    return response
+
+@app.get("/healthz", include_in_schema=False)
+def healthz(response: Response):
+    # No database call. Opening Bimi can wake the server before sign-in.
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "ok"}

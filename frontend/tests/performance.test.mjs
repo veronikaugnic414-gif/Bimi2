@@ -1,0 +1,42 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import { readFileSync, existsSync } from 'node:fs'
+const vite = await createServer({server: {middlewareMode: true}, appType: 'custom'})
+try {
+  const storage = new Map()
+  globalThis.sessionStorage = {getItem: k => storage.get(k) ?? null, setItem: (k,v) => storage.set(k,String(v)), removeItem: k => storage.delete(k)}
+  const api = await vite.ssrLoadModule('/src/api.ts')
+  await test('session cache requires a key, omits mood notes, and clears on key change', () => {
+    api.clearSnapshot()
+    const state = {data:{shopping:[{id:'1',name:'Milk'}]}, moods:{veronika:{note:'not cached'}}}
+    api.cacheSnapshot(state)
+    assert.equal(api.readSnapshot(), null)
+    api.setKey('test-key')
+    api.cacheSnapshot(state)
+    const cached=api.readSnapshot()
+    assert.equal(cached.snapshot.data.shopping[0].name,'Milk')
+    assert.deepEqual(cached.snapshot.moods,{})
+    api.setKey('different-key')
+    assert.equal(api.readSnapshot(),null)
+  })
+  await test('401 clears cached data', async () => {
+    api.cacheSnapshot({data:{},moods:{}})
+    const original = globalThis.fetch
+    globalThis.fetch = async () => new Response(JSON.stringify({detail:'Invalid key'}), {status:401,headers:{'content-type':'application/json'}})
+    try { await assert.rejects(api.request('/state'), {status:401}); assert.equal(api.readSnapshot(),null) } finally {globalThis.fetch=original}
+  })
+  await test('a mutation is not retried on ambiguous failure',async()=>{
+    const original=globalThis.fetch; let calls=0
+    globalThis.fetch=async()=>{calls++;throw new Error('offline')}
+    try{await assert.rejects(api.request('/entries/shopping','POST',{name:'Milk'}));assert.equal(calls,1)}finally{globalThis.fetch=original}
+  })
+  await test('built service worker precaches real shell assets, excludes API', () => {
+    const sw=readFileSync('dist/sw.js','utf8')
+    const files=JSON.parse(sw.match(/const PRECACHE = (\[.*\])/)[1])
+    assert.ok(files.includes('./index.html'))
+    assert.ok(files.some(p=>p.endsWith('.js')))
+    assert.ok(files.some(p=>p.endsWith('.css')))
+    for(const file of files){assert.ok(existsSync('dist/'+file));assert.ok(!file.includes('/api/'))}
+  })
+} finally { await vite.close() }
