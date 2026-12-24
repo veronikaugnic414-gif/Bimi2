@@ -1,40 +1,12 @@
-const CACHE_NAME = "household-v2";
-
-self.addEventListener("install", (e) => {
-  self.skipWaiting();
-});
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener("fetch", (e) => {
-  // Пропускаємо API-запити до бекенду повз кеш
-  if (e.request.url.includes("bimi-backend.onrender.com")) {
-    return;
-  }
-
-  e.respondWith(
-    fetch(e.request)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && e.request.method === "GET") {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(e.request, responseToCache);
-          });
-        }
-        return networkResponse;
-      })
-      .catch(() => caches.match(e.request))
-  );
-});
+// Never cache household data or access credentials.
+const CACHE = 'bimi-redesign-static-v1'
+self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('bimi-') || key === 'household-v2').filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())))
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url)
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !/\/(assets|icons)\//.test(url.pathname)) return
+  event.respondWith(fetch(event.request).then(response => {
+    if (response.ok) { const copy = response.clone(); event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy))) }
+    return response
+  }).catch(() => caches.match(event.request).then(response => response || Response.error())))
+})

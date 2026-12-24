@@ -1,0 +1,201 @@
+"""Persistent API for the redesigned household client."""
+from datetime import date as Date, datetime
+from zoneinfo import ZoneInfo
+from typing import Literal
+from uuid import UUID
+import os
+import hmac
+import re
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, Field
+from app.database import supabase
+
+def authorize(x_household_key: str = Header(default="")):
+    key = os.getenv("BIMI_HOUSEHOLD_KEY")
+    if not key:
+        raise HTTPException(503, "Household access key has not been configured on the server.")
+    if not hmac.compare_digest(key.encode(), x_household_key.encode()):
+        raise HTTPException(401, "Enter your household access key.")
+
+router = APIRouter(prefix="/v2", tags=["Bimi redesign"], dependencies=[Depends(authorize)])
+Member = Literal["veronika", "dasha"]
+ListName = Literal["calendar", "finance", "shopping", "fridge", "menu", "recipes", "points", "logs", "chores"]
+USERS = {"veronika": 1, "dasha": 2}
+NAMES = {v: k for k, v in USERS.items()}
+TABLES = {"calendar": "calendar_events", "finance": "expenses", "shopping": "shopping_list",
+          "fridge": "fridge_items", "menu": "bimi_meals", "recipes": "recipes",
+          "points": "duty_tasks", "logs": "duty_logs", "chores": "cleaning_checklist"}
+
+def rows(table, order="id", **filters):
+    result = []
+    for offset in range(0, 1000000, 1000):
+        query = supabase.table(table).select("*")
+        for col, val in filters.items():
+            query = query.eq(col, val)
+        page = query.order(order).range(offset, offset+999).execute().data or []
+        result.extend(page)
+        if len(page) < 1000:
+            return result
+    raise HTTPException(503, "Too many records to load safely.")
+
+def local_day(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/Kyiv")).date().isoformat() if "T" in value else value[:10]
+    except (TypeError, ValueError):
+        return value[:10]
+
+def ingredient_name(x):
+    return str(x.get("name") or x.get("ingredient_name") or "") if isinstance(x, dict) else str(x)
+
+def to_entry(kind, row):
+    e = {"id": str(row["id"])}
+    if kind == "calendar":
+        e.update(name=row["title"], date=row["event_date"], time=(row.get("event_time") or "")[:5], member=NAMES.get(row.get("assigned_user_id")), detail=row.get("description") or "")
+    elif kind == "finance":
+        e.update(name=row["description"], amount=float(row["amount"]), date=row.get("expense_date") or local_day(row.get("created_at")), member=NAMES.get(row.get("payer_id")))
+    elif kind == "shopping":
+        e.update(name=row["item_name"], done=bool(row.get("is_crossed_out")), detail=row.get("amount") or "")
+    elif kind == "fridge":
+        e.update(name=row["item_name"], date=row.get("expires_on"), detail=row.get("quantity") or "")
+    elif kind == "menu":
+        e.update(name=row["title"], date=row["meal_date"], recipe=str(row["recipe_id"]) if row.get("recipe_id") is not None else "")
+    elif kind == "recipes":
+        e.update(name=row["title"], detail=", ".join(ingredient_name(i) for i in (row.get("ingredients") or [])), instructions=row.get("instructions") or "")
+    elif kind == "points":
+        e.update(name=row["title"], amount=int(row["points"]), instructions=row.get("instructions") or "")
+    elif kind == "logs":
+        e.update(name=row["task_title"], amount=int(row["points"]), member=NAMES.get(row.get("user_id")), date=local_day(row.get("completed_at")), taskId=str(row["task_id"]) if row.get("task_id") else None)
+    elif kind == "chores":
+        e.update(name=row["task_name"], done=bool(row.get("is_completed")))
+    return {k:v for k,v in e.items() if v is not None}
+
+@router.get("/state")
+def state(day: Date):
+    data = {kind: [to_entry(kind, row) for row in rows(table)] for kind,table in TABLES.items()}
+    data["logs"].reverse()
+    settings = rows("bimi_settings")
+    data["limit"] = float(settings[0]["monthly_limit"]) if settings else 11000
+    plants = [{"id": str(p["id"]), "name": p["name"], "room": p["room"], "firstWatering": p["first_watering"], "cycle": p["cycle"], "tone": p["tone"], "light": p["light"], "tip": p["tip"]} for p in rows("bimi_plants")]
+    watered = {}
+    for w in rows("bimi_watering", "day"):
+        watered.setdefault(str(w["plant_id"]), []).append(w["day"])
+    moods = {NAMES[m["user_id"]]: {"date": m["day"], "mood": m["mood"], "note": m["note"], "support": m["support"]} for m in rows("bimi_moods", "user_id", day=day.isoformat()) if m["user_id"] in NAMES}
+    return {"data": data, "plants": plants, "watered": watered, "moods": moods}
+
+class Entry(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    amount: float | None = Field(default=None, ge=0, le=1000000)
+    date: Date | None = None
+    time: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    member: Member | None = None
+    detail: str = Field(default="", max_length=10000)
+    instructions: str = Field(default="", max_length=10000)
+    recipe: str | None = None
+    taskId: str | None = None
+    done: bool = False
+
+def required(value, message):
+    if value is None or value == "":
+        raise HTTPException(422, message)
+    return value
+
+def payload(kind, e, old=None):
+    name = e.name.strip()
+    if not name: raise HTTPException(422, "Name is required.")
+    day = e.date.isoformat() if e.date else None
+    member = USERS.get(e.member)
+    if kind == "calendar":
+        return {"title": name, "event_date": required(day,"Date required."), "event_time": e.time, "assigned_user_id": member, "event_type": old.get("event_type") if old and old.get("assigned_user_id") == member else ("duty" if member else "event"), "color_code": (old or {}).get("color_code") or "#A855F7"}
+    if kind == "finance":
+        if not e.amount: raise HTTPException(422, "Positive expense required.")
+        return {"description": name, "amount": e.amount, "payer_id": required(member,"Payer required."), "expense_date": required(day,"Date required.")}
+    if kind == "shopping": return {"item_name": name, "is_crossed_out": e.done, **({"amount": e.detail or "1 шт"} if not old else {})}
+    if kind == "fridge": return {"item_name": name, "expires_on": day}
+    if kind == "menu":
+        return {"title": name, "meal_date": required(day,"Date required."), "recipe_id": int(e.recipe) if e.recipe and e.recipe.isdigit() else None}
+    if kind == "recipes":
+        previous = (old or {}).get("ingredients") or []
+        lookup = {ingredient_name(i).casefold(): i for i in previous}
+        ingredients = [lookup.get(n.casefold(), {"name": n, "ingredient_name": n, "amount": "1 шт"}) for n in (x.strip() for x in re.split(r"[,;\n]", e.detail)) if n]
+        return {"title": name, "instructions": e.instructions, "ingredients": ingredients}
+    if kind == "points":
+        if not e.amount or not e.amount.is_integer(): raise HTTPException(422, "Positive whole points required.")
+        return {"title": name, "points": int(e.amount), "instructions": e.instructions, **({"icon": "sparkles"} if not old else {})}
+    if kind == "chores": return {"task_name": name, "is_completed": e.done}
+    if kind == "logs":
+        task_id = required(e.taskId,"A real chore is required.")
+        tasks = rows("duty_tasks", id=task_id)
+        if not tasks: raise HTTPException(404, "Chore no longer exists.")
+        task = tasks[0]
+        return {"user_id": required(member,"Profile required."), "task_id": task["id"], "task_title": task["title"], "points": task["points"]}
+    raise HTTPException(400, "Unknown entry.")
+
+@router.post("/entries/{kind}")
+def create(kind: ListName, entry: Entry):
+    supabase.table(TABLES[kind]).insert(payload(kind, entry)).execute()
+    return {"ok": True}
+
+@router.put("/entries/{kind}/{id}")
+def update(kind: ListName, id: int, entry: Entry):
+    if kind == "logs": raise HTTPException(405, "Point logs cannot be edited.")
+    old = rows(TABLES[kind], id=id)
+    if not old: raise HTTPException(404, "Entry no longer exists.")
+    supabase.table(TABLES[kind]).update(payload(kind, entry, old[0])).eq("id", id).execute()
+    return {"ok": True}
+
+@router.delete("/entries/{kind}/{id}")
+def delete(kind: ListName, id: int):
+    supabase.table(TABLES[kind]).delete().eq("id", id).execute()
+    return {"ok": True}
+
+class Plant(BaseModel):
+    id: UUID
+    name: str = Field(min_length=1, max_length=120)
+    room: str = Field(max_length=120)
+    firstWatering: Date
+    cycle: int = Field(ge=1, le=365)
+    tone: Literal["sage", "mint", "plum"]
+    light: str = Field(max_length=500)
+    tip: str = Field(max_length=1000)
+
+@router.put("/plants")
+def save_plant(plant: Plant):
+    p = plant.model_dump(mode="json")
+    p["first_watering"] = p.pop("firstWatering")
+    supabase.table("bimi_plants").upsert(p, on_conflict="id").execute()
+    return {"ok": True}
+
+class Water(BaseModel):
+    plant: UUID
+    date: Date
+    watered: bool
+
+@router.post("/water")
+def water(entry: Water):
+    row = {"plant_id": str(entry.plant), "day": entry.date.isoformat()}
+    if entry.watered: supabase.table("bimi_watering").upsert(row, on_conflict="plant_id,day").execute()
+    else: supabase.table("bimi_watering").delete().eq("plant_id",row["plant_id"]).eq("day",row["day"]).execute()
+    return {"ok": True}
+
+class Mood(BaseModel):
+    member: Member
+    date: Date
+    mood: str = Field(min_length=1, max_length=30)
+    note: str = Field(max_length=500)
+    support: bool
+
+@router.put("/mood")
+def mood(entry: Mood):
+    row = {"user_id": USERS[entry.member], "day": entry.date.isoformat(), "mood": entry.mood, "note": entry.note, "support": entry.support}
+    supabase.table("bimi_moods").upsert(row, on_conflict="user_id,day").execute()
+    return {"ok": True}
+
+class Limit(BaseModel):
+    limit: float = Field(gt=0, le=10000000)
+
+@router.put("/limit")
+def limit(entry: Limit):
+    supabase.table("bimi_settings").upsert({"id": 1, "monthly_limit": entry.limit}, on_conflict="id").execute()
+    return {"ok": True}
