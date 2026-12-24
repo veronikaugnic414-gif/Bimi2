@@ -32,7 +32,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     max_age=3600,
-    expose_headers=["Server-Timing"],
+    expose_headers=["Server-Timing", "X-Bimi-Device-Token"],
 )
 
 # Підключаємо всі роутери
@@ -65,6 +65,14 @@ async def private_api_timing(request: Request, call_next):
     if request.url.path.startswith("/v2/") or request.url.path.startswith("/gamification/"):
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["Server-Timing"] = f"app;dur={(perf_counter()-started)*1000:.1f}"
+    # A successful authenticated state request doubles as device registration.
+    # No additional database call or separate login round-trip.
+    if request.method == "GET" and request.url.path == "/v2/state" and response.status_code == 200:
+        raw_key = request.headers.get("X-Household-Key", "")
+        if raw_key:
+            token = redesign.issue_device_token(raw_key)
+            if token:
+                response.headers["X-Bimi-Device-Token"] = token
     return response
 
 @app.get("/healthz", include_in_schema=False)

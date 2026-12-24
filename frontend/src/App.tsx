@@ -1,4 +1,4 @@
-import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot } from './api'
+import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot, clearCredentials } from './api'
 import { AchievementArt } from './AchievementArt'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
@@ -967,6 +967,10 @@ function App() {
     location.hash = 'dashboard'
     requestAnimationFrame(() => document.getElementById('main')?.focus())
   }
+  const forgetDevice = () => {
+    clearCredentials(); sessionStorage.removeItem('bimi-profile')
+    location.hash = 'login'; location.reload()
+  }
   const returnToEntry = () => {
     setDialog(null); setEntryOpen(true)
     location.hash = 'login'
@@ -1118,7 +1122,7 @@ function App() {
   </div>
   const currentModule = moduleById(tab)
   if (entryOpen) return <EntryScreen onChoose={selectProfile} />
-  if ((!hasSnapshot && !loading && failure) || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><h1 className="text-3xl font-medium">bimi.</h1><p role="alert">{failure}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">Household access key<input name="key" type="password" required className={field}/></label><button className={primary}>Connect</button></form> : <button className={primary} onClick={load}>Try again</button>}<button className={secondary} onClick={returnToEntry}>Back</button></section></main>
+  if ((!hasSnapshot && !loading && failure) || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><h1 className="text-3xl font-medium">bimi.</h1><p role="alert">{failure}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">Household access key<input name="key" type="password" autoComplete="current-password" required className={field}/></label><p className="text-sm text-muted">This device will remember your login. Use only on a trusted device.</p><button className={primary}>Connect</button></form> : <button className={primary} onClick={load}>Try again</button>}<button className={secondary} onClick={returnToEntry}>Back</button></section></main>
   const profileButton = <button type="button" onClick={() => setDialog('profile')} aria-haspopup="dialog" aria-label={`Profile — ${name.name}`} title="Profile" className={roundLink}><Avatar id={member} className="size-12 text-base" /></button>
   return <div className="min-h-dvh" aria-busy={busy}>
     <main id="main" tabIndex={-1} className={`mx-auto max-w-[1240px] space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
@@ -1176,7 +1180,7 @@ function App() {
         <span className="min-w-0 wrap-anywhere">{item.title}</span>
       </a></li>
     })}</ul></nav></Modal>}
-    {dialog === 'profile' && <Modal title="Profile" close={() => setDialog(null)}><div className="grid gap-2">{members.map(person => <button key={person.id} aria-pressed={person.id === member} onClick={() => { sessionStorage.setItem('bimi-profile', person.id); setMember(person.id); setDialog(null) }} className={`${secondary} justify-start`}><Avatar id={person.id} className="size-8" />{person.name}{person.id === member && <Icon name="check" className="ml-auto text-brand" />}</button>)}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => setDark(value => !value)} aria-pressed={dark} className={secondary}><Icon name={dark ? 'sun' : 'moon'} size={19} />Dark mode</button><button type="button" onClick={returnToEntry} className={textAction}>Back to sign-in <Icon name="arrow" size={16} /></button></div></Modal>}
+    {dialog === 'profile' && <Modal title="Profile" close={() => setDialog(null)}><div className="grid gap-2">{members.map(person => <button key={person.id} aria-pressed={person.id === member} onClick={() => { sessionStorage.setItem('bimi-profile', person.id); setMember(person.id); setDialog(null) }} className={`${secondary} justify-start`}><Avatar id={person.id} className="size-8" />{person.name}{person.id === member && <Icon name="check" className="ml-auto text-brand" />}</button>)}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => setDark(value => !value)} aria-pressed={dark} className={secondary}><Icon name={dark ? 'sun' : 'moon'} size={19} />Dark mode</button><button type="button" onClick={returnToEntry} className={textAction}>Switch profile <Icon name="arrow" size={16} /></button><button type="button" onClick={forgetDevice} className={textAction}>Forget this device &amp; sign out</button></div></Modal>}
     {dialog === 'calendarSettings' && <Modal title="Calendar" close={() => setDialog(null)} sheet>
       <h3 className="text-base font-medium">Duty schedules</h3>
       <div className="flex flex-wrap gap-2">{([['daily', 'Daily'], ['three', 'Every 3 days'], ['weekly', 'Weekly'], ['saturday', 'Saturdays']] as const).map(([mode, title]) => <button key={mode} type="button" className={secondary} onClick={() => schedule(mode)}>{title}</button>)}</div>
