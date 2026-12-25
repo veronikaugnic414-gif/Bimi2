@@ -299,8 +299,8 @@ const isKitchenTab = (id: Tab): id is KitchenTab => kitchenTabs.some(item => ite
 const kitchenChip = `${pillControl} border border-line hover:bg-lavender`
 
 type FoodImage = 'toast' | 'oats' | 'avocado' | 'milk' | 'eggs' | 'basket' | 'plate'
-const foodImage = (name: string, dish = false, ingredients = ''): FoodImage | FoodMatch =>
-  (dish ? matchRecipe(name, ingredients) : matchIngredient(name)) ?? (dish ? 'plate' : 'basket')
+const foodImage = (name: string, dish = false, ingredients = '', instructions = ''): FoodImage | FoodMatch =>
+  (dish ? matchRecipe(name, ingredients, instructions) : matchIngredient(name)) ?? (dish ? 'plate' : 'basket')
 
 const foodAtlases = {
   fridge: { url: new URL('./assets/fridge.webp', import.meta.url).href, columns: 6 },
@@ -309,6 +309,7 @@ const foodAtlases = {
   'home-recipes': { url: new URL('./assets/home-recipes.webp', import.meta.url).href, columns: 4 },
   'wrap-recipes': { url: new URL('./assets/wrap-recipes.webp', import.meta.url).href, columns: 3 },
   'grain-recipes': { url: new URL('./assets/grain-recipes.webp', import.meta.url).href, columns: 2 },
+  'world-recipes': { url: new URL('./assets/world-recipes.webp', import.meta.url).href, columns: 4 },
   'full-meals': { url: new URL('./assets/full-meals.webp', import.meta.url).href, columns: 4, rows: 3 },
 }
 function FoodAtlasArt({ match, className }: { match: FoodMatch; className: string }) {
@@ -335,6 +336,20 @@ function FoodNameInput({ label, initialName = '', dish = false }: { label: strin
 }
 
 const kitchenColors = ['bg-[#e1ebcc]', 'bg-[#fbdeda]', 'bg-[#ede5fa]', 'bg-[#f9ebd4]'] as const
+
+function RecipeFields({ existing }: { existing?: Entry | null }) {
+  const [name, setName] = useState(existing?.name ?? '')
+  const [ingredients, setIngredients] = useState(existing?.detail ?? '')
+  const [instructions, setInstructions] = useState(existing?.instructions ?? '')
+  return <>
+    <label className="grid gap-1 text-sm font-medium">Recipe name
+      <input className={field} name="name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} data-initial-focus="" />
+    </label>
+    {name.trim() && <div aria-label="Automatic recipe illustration" className={`${kitchenColors[0]} grid h-32 place-items-center rounded-card`}><FoodArt image={foodImage(name, true, ingredients, instructions)} className="size-full" /></div>}
+    <label className="grid gap-1 text-sm font-bold">Ingredients<textarea className={field} name="detail" rows={3} placeholder="Separate with commas" value={ingredients} onChange={e => setIngredients(e.target.value)} /></label>
+    <label className="grid gap-1 text-sm font-bold">Method<textarea className={field} name="instructions" rows={3} value={instructions} onChange={e => setInstructions(e.target.value)} /></label>
+  </>
+}
 
 function FoodArt({ image, className = '' }: { image: FoodImage | FoodMatch; className?: string }) {
   const id = useId()
@@ -717,7 +732,7 @@ function WeeklyMenu({ start, today, meals, recipes, onWeek, onAdd, onEdit }: {
             const recipe = recipes.find(item => item.id === meal.recipe)
             return <li key={meal.id}>
               <button type="button" aria-haspopup="dialog" onClick={() => onEdit(meal)} className={`${feedback} flex min-h-16 w-full min-w-0 items-center gap-2 rounded-2xl bg-glass p-1.5 text-left hover:bg-lavender`}>
-                <FoodArt image={foodImage(recipe?.name ?? meal.name, true, recipe?.detail)} className={`${kitchenColors[(index + mealIndex) % kitchenColors.length]} size-14 shrink-0 rounded-xl`} />
+                <FoodArt image={foodImage(recipe?.name ?? meal.name, true, recipe?.detail, recipe?.instructions)} className={`${kitchenColors[(index + mealIndex) % kitchenColors.length]} size-14 shrink-0 rounded-xl`} />
                 <span className="min-w-0 flex-1 break-words text-base font-medium">{meal.name}</span><Icon name="right" size={21} className="text-muted" />
               </button>
             </li>
@@ -782,6 +797,10 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
   const current = levels[level], next = levels[level + 1]
   const percent = next ? 100 * (score - current.min) / (next.min - current.min) : 100
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [taskQuery, setTaskQuery] = useState('')
+  const normalizedTaskQuery = taskQuery.normalize('NFKC').toLocaleLowerCase().trim()
+  const filteredTasks = tasks.filter(task =>
+    [task.name, task.instructions ?? '', String(task.amount ?? 0)].some(value => value.normalize('NFKC').toLocaleLowerCase().includes(normalizedTaskQuery)))
   const [open, setOpen] = useState<'levels' | 'achievements' | null>(null)
   const dates = new Set(logs.flatMap(item => item.date ? [item.date] : []))
   const values = { points: score, chores: logs.length, days: dates.size, weeks: new Set([...dates].map(day => keyDate(mondayOf(fromKey(day))))).size }
@@ -801,7 +820,7 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
       </div>
     </header>
     <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] md:gap-4">
-      <section aria-label="Points and level" className={`${liquid} min-w-0 space-y-2 rounded-hero bg-linear-to-br from-peach/75 via-blush/60 to-lavender/75 p-3 motion-safe:animate-bimi-enter md:col-start-1 md:row-start-1 md:space-y-4 md:p-5`}>
+      <section aria-label="Points and level" className={`${liquid} min-w-0 space-y-2 rounded-hero bg-linear-to-br from-peach/75 via-blush/60 to-lavender/75 p-3 motion-safe:animate-bimi-enter md:col-start-1 md:row-start-1 md:flex md:flex-col md:justify-between md:self-stretch md:space-y-4 md:p-5`}>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,84px)] items-center gap-2 px-1 md:grid-cols-[minmax(0,1fr)_minmax(0,.9fr)] md:rounded-card md:bg-glass md:p-3">
           <div className="min-w-0" aria-live="polite" aria-atomic="true">
             <p className="text-sm font-medium text-brand">Level {level + 1} · {current.name}</p>
@@ -819,12 +838,13 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
           </div>
         </div>
       </section>
-      <section aria-labelledby="points-chores" className={`${card} min-w-0 p-3 md:col-start-1 md:row-start-2 md:p-4`}>
+      <section aria-labelledby="points-chores" className={`${card} min-w-0 p-3 md:col-span-2 md:col-start-1 md:row-start-2 md:p-4`}>
         <div className="flex items-center justify-between gap-2"><h2 id="points-chores" className="text-xl font-medium tracking-tight">Chores</h2><Action icon="plus" label="Add chore" tone="strong" dialog onClick={onAdd} /></div>
-        {tasks.length ? <ul className="divide-y divide-line">{tasks.map((task, index) => <li key={task.id} style={stagger(index)} className={`${arrive} flex min-w-0 items-center gap-2 py-1.5`}>
+        {tasks.length > 0 && <label className="relative mt-3 mb-2 block sm:max-w-md"><span className="sr-only">Search chores</span><Icon name="search" size={19} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" /><input type="search" value={taskQuery} onChange={e => setTaskQuery(e.target.value)} placeholder="Search chores" className="min-h-11 w-full rounded-full border border-line bg-canvas pr-3 pl-10 text-base placeholder:text-muted" /></label>}
+        {tasks.length ? filteredTasks.length ? <ul aria-label="Point-earning chores" className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{filteredTasks.map((task, index) => <li key={task.id} style={stagger(index)} className={`${arrive} flex min-w-0 items-center gap-2 rounded-xl border border-line p-1.5`}>
           <button type="button" onClick={() => onDetails(task)} aria-haspopup="dialog" aria-label={`Details for ${task.name}, ${pointsLabel(task.amount ?? 0)} points`} className={`${feedback} flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 text-left hover:bg-lavender`}><span className="min-w-0"><span className="block wrap-anywhere font-medium">{task.name}</span><span className="wrap-anywhere text-sm text-muted">+{pointsLabel(task.amount ?? 0)} pts</span></span><Icon name="right" size={20} className="text-muted" /></button>
           <span className="max-md:[&_button]:bg-lavender max-md:[&_button]:text-brand"><Action icon="stamp" label={`Log ${task.name} for ${task.amount ?? 0} points`} tone="strong" onClick={() => onEarn(task)} /></span>
-        </li>)}</ul> : <EmptyState icon="broom" title={copy.points.empty} action="Use template" onAction={onTemplate} />}
+        </li>)}</ul> : <p role="status" className="py-4 text-sm text-muted">No matching chores. <button type="button" className={textAction} onClick={() => setTaskQuery('')}>Clear search</button></p> : <EmptyState icon="broom" title={copy.points.empty} action="Use template" onAction={onTemplate} />}
       </section>
       <section aria-label="Achievements" className={`${card} min-w-0 p-2 motion-safe:animate-bimi-enter md:col-start-2 md:row-start-1 md:p-5`}>
         <button type="button" aria-haspopup="dialog" onClick={() => setOpen('achievements')} className={`${feedback} flex min-h-12 w-full items-center gap-2 rounded-xl px-2 text-left hover:bg-glass md:hidden`}><span className="min-w-0 flex-1 wrap-anywhere font-medium">Achievements</span><span className="text-sm text-muted">{unlocked}/{total}</span><Icon name="right" size={22} /></button>
@@ -845,7 +865,7 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
           })}
         </ul>
       </section>
-      <section aria-label="Points history" className={`${card} min-w-0 p-2 md:col-start-2 md:row-start-2 md:p-4`}>
+      <section aria-label="Points history" className={`${card} min-w-0 p-2 md:col-span-2 md:col-start-1 md:row-start-3 md:p-4`}>
         <button type="button" aria-expanded={historyOpen} aria-controls="points-history" onClick={() => setHistoryOpen(value => !value)} className={`${feedback} flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-2 text-left font-medium hover:bg-glass md:hidden`}>Points history<Icon name="down" size={22} className={historyOpen ? 'rotate-180' : ''} /></button>
         <div id="points-history" className={`${historyOpen ? 'block' : 'hidden'} md:block`}>
         <div className="flex items-center justify-end gap-2 md:min-h-14 md:justify-between"><h2 id="history-heading" className="hidden min-w-0 wrap-anywhere text-xl font-medium tracking-tight md:block">Points history</h2>{history.length > 0 && <Action icon="reset" label="Reset household points" dialog onClick={onReset} />}</div>
@@ -1061,13 +1081,12 @@ function App() {
     setNotice(needed.length ? '' : 'No new ingredients to add.')
   }
   const form = (list: List | 'chores', existing?: Entry | null) => <form key={`${list}-${existing?.id ?? (list === 'calendar' ? selected : 'new')}`} onSubmit={e => save(e, list, existing)} className="grid gap-4">
-    {list === 'fridge' || list === 'recipes' || list === 'shopping' ? <FoodNameInput label={copy[list].label} initialName={existing?.name} dish={list === 'recipes'} /> : <label className="grid gap-1 text-sm font-medium">{copy[list].label}<input className={field} name="name" required maxLength={120} defaultValue={existing?.name} data-initial-focus={list === 'chores' ? undefined : ''} /></label>}
+    {list === 'recipes' ? <RecipeFields existing={existing} /> : list === 'fridge' || list === 'shopping' ? <FoodNameInput label={copy[list].label} initialName={existing?.name} /> : <label className="grid gap-1 text-sm font-medium">{copy[list].label}<input className={field} name="name" required maxLength={120} defaultValue={existing?.name} data-initial-focus={list === 'chores' ? undefined : ''} /></label>}
     {(list === 'finance' || list === 'points') && <label className="grid gap-1 text-sm font-bold">{list === 'finance' ? 'Amount (₴)' : 'Points'}<input className={field} type="number" name="amount" min={list === 'finance' ? '0.01' : '1'} step={list === 'finance' ? '0.01' : '1'} max="1000000" required defaultValue={existing?.amount} /></label>}
     {list === 'points' && <label className="grid gap-1 text-sm font-medium">Notes (optional)<textarea className={field} name="instructions" rows={3} maxLength={500} defaultValue={existing?.instructions} /></label>}
     {(['calendar', 'menu', 'fridge', 'finance'] as string[]).includes(list) && <label className="grid gap-1 text-sm font-bold">{list === 'fridge' ? 'Use by' : 'Date'}<input className={field} type="date" name="date" required={list !== 'fridge'} defaultValue={existing?.date || (list === 'calendar' ? selected : list === 'menu' ? mealDate : list === 'fridge' ? '' : date)} /></label>}
     {list === 'calendar' && <label className="grid gap-1 text-sm font-medium">Time<input className={field} type="time" name="time" defaultValue={existing?.time} /></label>}
     {(list === 'calendar' || list === 'finance') && <label className="grid gap-1 text-sm font-bold">{list === 'calendar' ? 'Duty' : 'Paid by'}<select className={field} name="member" defaultValue={existing?.member ?? (list === 'calendar' ? '' : member)}>{list === 'calendar' && <option value="">No duty assigned</option>}{members.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-    {list === 'recipes' && <><label className="grid gap-1 text-sm font-bold">Ingredients<textarea className={field} name="detail" rows={3} placeholder="Separate with commas" defaultValue={existing?.detail} /></label><label className="grid gap-1 text-sm font-bold">Method<textarea className={field} name="instructions" rows={3} defaultValue={existing?.instructions} /></label></>}
     {list === 'menu' && <label className="grid gap-1 text-sm font-bold">Recipe<select className={field} name="recipe" defaultValue={existing?.recipe ?? ''}><option value="">No linked recipe</option>{data.recipes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
     <div className="flex flex-wrap justify-between gap-2">
       {existing && <Action icon="trash" label={`Delete: ${existing.name}`} onClick={() => { remove(list, existing.id); closeEvent() }} />}
@@ -1108,10 +1127,10 @@ function App() {
           <FoodArt image={kitchenIntro[list].image} className="size-20 shrink-0 sm:size-24" />
           <p className="min-w-0 flex-1 break-words text-base font-medium">{resetFilter ? 'No matches' : copy[list].empty}</p>
           {resetFilter && <Action icon="close" label="Reset filter" onClick={resetFilter} />}
-        </div> : list === 'recipes' ? <ul className="grid grid-cols-2 gap-3 sm:gap-5">
+        </div> : list === 'recipes' ? <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4">
           {items.map((item, index) => <li key={item.id} style={stagger(index)} className={`${arrive} min-w-0`}>
             <button type="button" onClick={() => setViewRecipe(item)} aria-haspopup="dialog" className={`${feedback} group block w-full rounded-[20px] text-left`}>
-              <span className={`${kitchenColors[index % kitchenColors.length]} grid aspect-[1.18] place-items-center rounded-card sm:aspect-[1.65]`}><FoodArt image={foodImage(item.name, true, item.detail)} className="size-[95%] motion-safe:transition-[scale,rotate] motion-safe:duration-300 motion-safe:ease-touch motion-safe:group-hover:scale-105 motion-safe:group-hover:-rotate-2 motion-safe:group-focus-visible:scale-105" /></span>
+              <span className={`${kitchenColors[index % kitchenColors.length]} grid aspect-[1.18] place-items-center rounded-card sm:aspect-[1.65]`}><FoodArt image={foodImage(item.name, true, item.detail, item.instructions)} className="size-[95%] motion-safe:transition-[scale,rotate] motion-safe:duration-300 motion-safe:ease-touch motion-safe:group-hover:scale-105 motion-safe:group-hover:-rotate-2 motion-safe:group-focus-visible:scale-105" /></span>
               <span className="mt-2 block break-words px-1 text-base font-medium sm:text-xl">{item.name}</span>
             </button>
           </li>)}
@@ -1158,7 +1177,7 @@ function App() {
   if ((!hasSnapshot && !loading && failure) || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><h1 className="text-3xl font-medium">bimi.</h1><p role="alert">{failure}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">Household access key<input name="key" type="password" autoComplete="current-password" required className={field}/></label><p className="text-sm text-muted">This device will remember your login. Use only on a trusted device.</p><button className={primary}>Connect</button></form> : <button className={primary} onClick={load}>Try again</button>}<button className={secondary} onClick={returnToEntry}>Back</button></section></main>
   const profileButton = <button type="button" onClick={() => setDialog('profile')} aria-haspopup="dialog" aria-label={`Profile — ${name.name}`} title="Profile" className={roundLink}><Avatar id={member} className="size-12 text-base" /></button>
   return <div className="min-h-dvh" aria-busy={busy}>
-    <main id="main" tabIndex={-1} className={`mx-auto max-w-[1240px] space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
+    <main id="main" tabIndex={-1} className={`mx-auto w-full max-w-[2400px] space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 lg:px-8 2xl:px-10 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
         {updateReady && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Bimi has a new version. <button type="button" className={textAction} onClick={() => location.reload()}>Reload</button></p>}
         {loading && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{hasSnapshot ? `Last synced ${new Date(syncedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}. Updating — read only.` : slow ? 'Connecting to the server. The free server may need about a minute to wake up.' : 'Connecting to your household…'}</p>}
         {!loading && hasSnapshot && !ready.current && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Last confirmed data · read only until the server reconnects.</p>}
@@ -1238,7 +1257,7 @@ function App() {
       </div>
     </Modal>}
     {viewRecipe && <Modal title={viewRecipe.name} close={() => setViewRecipe(null)} sheet>
-      <div className={`${kitchenColors[0]} grid h-44 place-items-center rounded-[20px] sm:h-52`}><FoodArt image={foodImage(viewRecipe.name, true, viewRecipe.detail)} className="size-full" /></div>
+      <div className={`${kitchenColors[0]} grid h-44 place-items-center rounded-[20px] sm:h-52`}><FoodArt image={foodImage(viewRecipe.name, true, viewRecipe.detail, viewRecipe.instructions)} className="size-full" /></div>
       {viewRecipe.detail?.trim() && <section className="space-y-1"><h3 className="font-medium">Ingredients</h3><p className="whitespace-pre-wrap break-words text-base text-muted">{viewRecipe.detail}</p></section>}
       {viewRecipe.instructions?.trim() && <section className="space-y-1"><h3 className="font-medium">Method</h3><p className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{viewRecipe.instructions}</p></section>}
       {tab === 'recipes' && <div className="flex flex-wrap justify-between gap-2"><Action icon="trash" label="Delete recipe" onClick={() => { remove('recipes', viewRecipe.id); setViewRecipe(null) }} /><Action icon="edit" label="Edit recipe" dialog onClick={() => { openEditor('recipes', viewRecipe); setViewRecipe(null) }} /></div>}

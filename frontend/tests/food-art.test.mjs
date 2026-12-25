@@ -123,3 +123,24 @@ test('Main dish has priority over a side dish anywhere in the name', () => {
   assert.deepEqual(matchRecipe('Салат із куркою та рисом'), { atlas: 'home-recipes', index: 8 })
   assert.deepEqual(matchRecipe('Курка з овочевим салатом'), { atlas: 'recipes', index: 16 })
 })
+
+const newDishes = [
+  'Курячі котлети з картопляним пюре', 'Бургер з яловичиною', 'Суші з лососем', 'Fish tacos with salsa',
+  'Рамен з яйцем', 'Грибний крем-суп', 'Запечена риба з картоплею', 'Тефтелі з томатним соусом',
+  'Чізкейк із ягодами', 'Шоколадне печиво', 'Вафлі з полуницею', 'Круасан з вершковим сиром',
+  'Фаршировані перці з рисом', 'Голубці з м’ясом', 'Хумус з пітою', 'Боул з кіноа та овочами',
+]
+newDishes.forEach((name, index) => test(`new recipe: ${name}`, () => {
+  assert.deepEqual(matchRecipe(name), { atlas: 'world-recipes', index })
+}))
+test('English leading ingredients never override the prepared dish', () => {
+  assert.deepEqual(matchRecipe('Chicken salad with grilled potatoes'), { atlas: 'home-recipes', index: 8 })
+  assert.deepEqual(matchRecipe('Chicken cutlets with cheese'), { atlas: 'world-recipes', index: 0 })
+  assert.deepEqual(matchRecipe('Salmon sushi with avocado'), { atlas: 'world-recipes', index: 2 })
+})
+test('Creative recipe name can use an explicit dish in the method, but not ingredients alone', () => {
+  assert.deepEqual(matchRecipe('Улюблена вечеря', 'курка, сир, картопля', 'Сформуйте котлети, потім обсмажте.'), { atlas: 'world-recipes', index: 0 })
+  assert.deepEqual(matchRecipe('Улюблений десерт', 'борошно, яйця', 'Випікайте печиво 15 хвилин.'), { atlas: 'world-recipes', index: 9 })
+  assert.deepEqual(matchRecipe('Улюблена вечеря', 'курка, сир, картопля'), { atlas: 'wrap-recipes', index: 7 })
+  assert.deepEqual(matchRecipe('Улюблений обід з рисом', 'курка, сир'), { atlas: 'wrap-recipes', index: 7 })
+})

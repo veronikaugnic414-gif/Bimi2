@@ -1,5 +1,5 @@
 // Each index is the row-major cell of an optimized, transparent WebP atlas.
-export type FoodMatch = { atlas: 'fridge' | 'extra' | 'recipes' | 'home-recipes' | 'wrap-recipes' | 'grain-recipes' | 'full-meals'; index: number }
+export type FoodMatch = { atlas: 'fridge' | 'extra' | 'recipes' | 'home-recipes' | 'wrap-recipes' | 'grain-recipes' | 'full-meals' | 'world-recipes'; index: number }
 type Row = readonly [id: string, aliases: string]
 // ~ denotes a word stem, useful for Ukrainian inflections. Other words match exactly.
 const fridge: Row[] = [
@@ -143,6 +143,24 @@ const fullMeals: Row[] = [
   ['chicken-nuggets','~нагетс|~наггетс|~нагет|nuggets|nugget'],
   ['potato-varenyky','~вареник&~картопл|pierogi&potato|varenyky&potato'],
 ]
+const worldRecipes: Row[] = [
+  ['cutlets','~котлет|~биточ|~шніцел|cutlet|cutlets|schnitzel|patty|patties'],
+  ['burger','~бургер|~гамбургер|~чизбургер|burger|burgers|hamburger|cheeseburger'],
+  ['sushi','~суші|~макі|sushi|maki|nigiri'],
+  ['tacos','~тако|taco|tacos'],
+  ['ramen','~рамен|ramen|pho'],
+  ['mushroom-soup','~гриб&~суп|~печериц&~суп|mushroom&soup'],
+  ['fish-dish','~риб|~тріск|~хек|~дорад|fish|cod|hake|sea&bass'],
+  ['meatballs','~тефтел|~фрикадел|~мітбол|meatball|meatballs'],
+  ['cheesecake','~чізкейк|~чизкейк|~сирн&~торт|cheesecake'],
+  ['cookies','~печив|cookie|cookies|biscuit|biscuits'],
+  ['waffles','~вафл|waffle|waffles'],
+  ['croissant','~круасан|~круассан|croissant|croissants'],
+  ['stuffed-peppers','~фарширован&~пер|stuffed&pepper|stuffed&peppers'],
+  ['cabbage-rolls','~голубц|~голубець|cabbage&rolls|cabbage&roll'],
+  ['hummus','~хумус|~гумус|hummus'],
+  ['quinoa-bowl','~кіноа|quinoa|~булгур|bulgur|~боул|bowl'],
+]
 const connectors = new Set(['з', 'із', 'зі', 'на', 'та', 'і', 'й', 'with', 'and', 'on'])
 const words = (value: string): string[] => (value.normalize('NFKC').toLowerCase()
   .replace(/[’ʼ'`]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []).filter(word => !connectors.has(word))
@@ -180,7 +198,7 @@ const families: DishFamily[] = [
   { pattern: /^(?:вареник|varenyky|pierogi|perogies)/, ids: ['varenyky','potato-varenyky'] },
   { pattern: /^(?:плов|пілаф|пілав|pilaf|pilau|plov)/, ids: ['pilaf','tomato-beef-pilaf','ground-chicken-pilaf','chicken-carrot-pilaf','thigh-dried-fruit-pilaf'] },
   { pattern: /^(?:нагет|наггет|nugget)/, ids: ['chicken-nuggets'] },
-  { pattern: /^(?:боул|bowl)/, ids: ['rice-chicken-egg-bowl','vegetable-rice'], fallback: { atlas: 'recipes', index: 24 } },
+  { pattern: /^(?:боул|bowl)/, ids: ['rice-chicken-egg-bowl','vegetable-rice','quinoa-bowl'], fallback: { atlas: 'world-recipes', index: 15 } },
   { pattern: /^(?:кускус|кус-кус|couscous)/, ids: ['couscous','couscous-salad','chicken-yogurt-couscous'] },
   { pattern: /^(?:тост|брускет|toast|bruschetta)/, ids: ['toast','avocado-toast','ham-cheese-toast'] },
   { pattern: /^(?:сендвіч|сандвіч|бутерброд|sandwich)/, ids: ['sandwich'] },
@@ -190,13 +208,31 @@ const families: DishFamily[] = [
   { pattern: /^(?:курка|курку|курки|куркою|курятин|chicken)/, ids: ['roast-chicken','chicken-alfredo','chicken-curry','spiced-chicken-rice-salad','chicken-mushroom-casserole','chicken-soup','chicken-wrap','chicken-nuggets','chicken-yogurt-couscous','rice-chicken-egg-bowl','savory-chicken-crepes'], fallback: { atlas: 'recipes', index: 16 } },
   { pattern: /^(?:яйц|яєчн|яєшн|омлет|egg|omelet)/, ids: ['cheese-eggs','omelette'], fallback: { atlas: 'recipes', index: 15 } },
   { pattern: /^(?:пиріг|пирог|pie$)/, ids: ['chicken-mushroom-pie'] },
-  { pattern: /^(?:суп|бульйон|борщ|soup|borsh|borsch)/, ids: ['borscht','chicken-soup','tomato-soup'] },
+  { pattern: /^(?:суп|бульйон|борщ|soup|borsh|borsch)/, ids: ['borscht','chicken-soup','tomato-soup','mushroom-soup','ramen'], fallback: { atlas: 'recipes', index: 4 } },
   { pattern: /^(?:спагет|болоньєз|болонез|карбонар|макарон|паста|пасти|пасту|pasta|spaghetti|bolognese|carbonara|alfredo|альфредо)/, ids: ['spaghetti','bolognese','chicken-alfredo','creamy-chicken-pasta'] },
   { pattern: /^(?:рис$|рису$|рисом$|rice$)/, ids: ['fried-rice','vegetable-rice','rice-chicken-egg-bowl'], fallback: { atlas: 'recipes', index: 24 } },
   { pattern: /^(?:картопля$|картоплі$|картоплею$|картоплю$|пюре|гратен|дофінуа|potato|gratin|dauphinois)/, ids: ['roasted-potatoes','stuffed-potato','mashed-potatoes','potato-gratin'] },
   { pattern: /^(?:стейк|steak|чімічур|chimichurri)/, ids: ['chimichurri-steak','grilled-steak'] },
   { pattern: /^(?:запікан|casserole)/, ids: ['chicken-mushroom-casserole','casserole'] },
-  { pattern: /^(?:котлет|биточ|cutlet|patty)/, ids: [] },
+  { pattern: /^(?:котлет|биточ|шніцел|cutlet|patty|patties|schnitzel)/, ids: ['cutlets'] },
+  { pattern: /^(?:бургер|гамбургер|чизбургер|burger|hamburger|cheeseburger)/, ids: ['burger'] },
+  { pattern: /^(?:суші|макі|sushi|maki|nigiri)/, ids: ['sushi'] },
+  { pattern: /^(?:тако|taco)/, ids: ['tacos'] },
+  { pattern: /^(?:рамен|ramen|pho)/, ids: ['ramen'] },
+  { pattern: /^(?:тефтел|фрикадел|мітбол|meatball)/, ids: ['meatballs'] },
+  { pattern: /^(?:чізкейк|чизкейк|cheesecake)/, ids: ['cheesecake'] },
+  { pattern: /^(?:печив|cookie|biscuit)/, ids: ['cookies'] },
+  { pattern: /^(?:вафл|waffle)/, ids: ['waffles'] },
+  { pattern: /^(?:круасан|круассан|croissant)/, ids: ['croissant'] },
+  { pattern: /^(?:перець|перці|перцями|pepper)/, ids: ['stuffed-peppers'] },
+  { pattern: /^(?:голубц|голубець)/, ids: ['cabbage-rolls'] },
+  { pattern: /^(?:хумус|гумус|hummus)/, ids: ['hummus'] },
+  { pattern: /^(?:кіноа|quinoa|булгур|bulgur)/, ids: ['quinoa-bowl'] },
+  { pattern: /^(?:риба|рибою|рибу|тріск|хек|дорад|fish|cod|hake)/, ids: ['fish-dish'] },
+  { pattern: /^(?:вівсян|гранол|oatmeal|porridge|granola)/, ids: ['oatmeal'] },
+  { pattern: /^(?:гречк|buckwheat)/, ids: ['buckwheat'] },
+  { pattern: /^(?:панкейк|олад|pancake)/, ids: ['pancakes'] },
+  { pattern: /^(?:рагу|stew)/, ids: ['vegetable-stew','beef-stew'], fallback: { atlas: 'wrap-recipes', index: 8 } },
   { pattern: /^(?:піца|піци|піц|pizza)/, ids: ['pizza'] },
   { pattern: /^(?:лазан|lasagn)/, ids: ['lasagna'] },
   { pattern: /^(?:ризот|різот|risotto)/, ids: ['risotto'] },
@@ -205,15 +241,44 @@ const families: DishFamily[] = [
   { pattern: /^(?:сирник|syrnyky|syrniki)/, ids: ['syrnyky'] },
   { pattern: /^(?:лосос|сьомг|salmon)/, ids: ['grilled-salmon'] },
   { pattern: /^(?:гуляш|goulash)/, ids: ['beef-stew'] },
-  { pattern: /^(?:шоколадн|торт|cake|brownie)/, ids: ['chocolate-cake'] },
+  { pattern: /^(?:торт|cake|brownie)/, ids: ['chocolate-cake'] },
 ]
 const cookedSources: readonly [FoodMatch['atlas'], Row[]][] = [
-  ['full-meals', fullMeals], ['home-recipes', homeRecipes], ['wrap-recipes', wrapRecipes], ['grain-recipes', grainRecipes], ['recipes', recipes],
+  ['full-meals', fullMeals], ['world-recipes', worldRecipes], ['home-recipes', homeRecipes], ['wrap-recipes', wrapRecipes], ['grain-recipes', grainRecipes], ['recipes', recipes],
 ]
-export function matchRecipe(name: string, _ingredients = ''): FoodMatch | undefined {
+const neutralMeal: FoodMatch = { atlas: 'wrap-recipes', index: 7 }
+// The dish head normally precedes a side introduced by з/із/with/etc.
+// In English, ingredients often precede the dish noun (chicken salad, fish tacos).
+const ingredientHeads = /^(?:chicken|fish|salmon|egg|rice|potato|pepper)/
+function dishFamily(name: string): DishFamily | undefined {
+  const head = name.split(/\s+(?:з|із|зі|with|served with|on the side|та|and)\s+/iu)[0]
+  const tokens = words(head)
+  const candidates = tokens.map(token => ({ token, family: families.find(rule => rule.pattern.test(token)) })).filter(x => x.family)
+  const first = candidates[0]
+  if (!first) return undefined
+  if (ingredientHeads.test(first.token) && candidates.length > 1) {
+    const next = candidates.find(x => !ingredientHeads.test(x.token))
+    if (next) return next.family
+  }
+  return first.family
+}
+export function matchRecipe(name: string, ingredients = '', instructions = ''): FoodMatch | undefined {
   if (!name.trim()) return undefined
-  const family = words(name).map(token => families.find(rule => rule.pattern.test(token))).find(Boolean)
-  // A generic prepared meal is preferable to an incorrect raw ingredient or side dish.
-  return (family ? find(name, cookedSources, family.ids) ?? family.fallback : find(name, cookedSources))
-    ?? { atlas: 'wrap-recipes', index: 7 }
+  const family = dishFamily(name)
+  if (family) {
+    const titleMatch = find(name, cookedSources, family.ids)
+    // The recipe's name defines the dish. Ingredients refine a known dish only,
+    // never independently select a raw product or a side.
+    return titleMatch ?? find(name + ' ' + ingredients, cookedSources, family.ids) ?? family.fallback ?? neutralMeal
+  }
+  const titleMatch = find(name, cookedSources)
+  if (titleMatch) {
+    // Side-dish words after a connector cannot define an otherwise unknown meal.
+    const head = name.split(/\s+(?:з|із|зі|with|served with|та|and)\s+/iu)[0]
+    if (find(head, cookedSources)) return titleMatch
+  }
+  // When a creative name is used, infer only an explicit cooked dish from the
+  // preparation method (not an ingredient list). Ambiguous methods stay neutral.
+  const explicitDish = instructions.match(/(?:сформу(?:йте|вати)\s+(?:невеликі\s+)?(?:котлет\p{L}*|тефтел\p{L}*)|(?:спечіть|випікайте|приготуйте|зваріть|зліпіть|сформуйте)\s+(?:вареник\p{L}*|піцу|сирник\p{L}*|млинц\p{L}*|печив\p{L}*|вафл\p{L}*|плов|борщ|омлет|суп|голубц\p{L}*)|(?:make|shape|bake|cook|prepare)\s+(?:the\s+)?(?:meatballs|cutlets|pancakes|waffles|cookies|pizza|dumplings|omelette|pilaf|ramen))/iu)
+  return (explicitDish && find(explicitDish[0], cookedSources)) || neutralMeal
 }
