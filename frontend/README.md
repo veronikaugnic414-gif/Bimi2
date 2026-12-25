@@ -15,8 +15,7 @@ The Vite dev server proxies `/api` to localhost:8000. Run the backend separately
 
 ```bash
 npm run typecheck
-npm test
-npm run build
+npm test # builds the app, then runs regression tests
 ```
 
 Vercel: project root `frontend`, build output `dist`, Node 24. Read the [root deployment guide](../README.md#deployment) for backend/Supabase setup. If testing a separate preview frontend against the deployed backend, explicitly add its exact origin to `BIMI_CORS_ORIGINS` on your test backend. The app uses real household data and requires synchronization before writes.

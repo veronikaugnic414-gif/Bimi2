@@ -109,8 +109,7 @@ No live household credentials or database are needed for these regression tests.
 # frontend/
 npm ci
 npm run typecheck
-npm test
-npm run build
+npm test # builds the app, then runs regression tests
 
 # backend/
 python -m pip install -r requirements.txt

@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test:food-art": "node --test tests/food-art.test.mjs",
     "test:service-worker": "node --test tests/service-worker.test.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "pretest": "npm run build"
   },
   "dependencies": {
     "react": "^19.0.0",

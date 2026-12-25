@@ -27,8 +27,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      # npm test first builds the production bundle (PWA tests require dist/).
       - run: npm test
-      - run: npm run build
   backend:
     runs-on: ubuntu-latest
     defaults:
