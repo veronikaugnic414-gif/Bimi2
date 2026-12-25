@@ -1,3 +1,4 @@
+import { pageLayout } from './pageLayout'
 import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot, clearCredentials } from './api'
 import { AchievementArt } from './AchievementArt'
 import { matchIngredient, matchRecipe, type FoodMatch } from './foodArtCatalog'
@@ -235,14 +236,14 @@ function Calendar({ now, chosen, select, events, add, edit, settings, notice }: 
       <div className="flex shrink-0 items-center gap-1"><Action icon="settings" label="Calendar settings" dialog onClick={settings} /><Action icon="plus" label="Add event" tone="strong" dialog onClick={() => add(chosen)} /></div>
     </header>
     {notice && <p className="rounded-xl bg-agenda p-3 text-sm text-agenda-accent" role="status">{notice}</p>}
-    <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)_minmax(0,1.05fr)] xl:gap-4">
-        <section aria-label="Selected day" className="relative isolate flex min-h-52 items-end overflow-hidden rounded-hero border border-sheen bg-mist p-4 shadow-liquid md:col-start-1 md:row-span-2 md:row-start-1 md:h-[440px] xl:row-span-1 xl:h-[450px]">
+    <div className="grid items-start gap-3 md:grid-cols-[minmax(320px,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(230px,.85fr)_minmax(320px,1.15fr)_minmax(320px,1fr)] xl:gap-4">
+        <section aria-label="Selected day" className="relative isolate flex min-h-44 items-end overflow-hidden rounded-hero border border-sheen bg-mist p-4 shadow-liquid md:col-span-2 xl:col-span-1 xl:h-full xl:min-h-[385px]">
           <CalendarLandscape />
           <div className={`${liquid} relative w-full rounded-card p-3 sm:p-4`}>
             <time key={chosen} dateTime={chosen} className={`${arrive} inline-block text-2xl font-medium tracking-tight`}>{formatDate(day, { weekday: 'long', day: 'numeric', month: 'short' })}</time>
           </div>
         </section>
-        <section aria-label="Month calendar" className={`${card} min-w-0 py-2 max-[380px]:-mx-4 max-[380px]:px-1 sm:px-3 sm:py-4 md:col-start-2 md:row-start-1 xl:col-start-3`}>
+        <section aria-label="Month calendar" className={`${card} py-2 max-[380px]:-mx-4 max-[380px]:px-1 sm:px-3 sm:py-4`}>
           <div className="flex items-center justify-between gap-1 px-2 pb-2 sm:px-0">
             <h2 key={`${year}-${month}`} className={`${arrive} text-lg font-medium tracking-tight`}>{formatDate(day, { month: 'long', year: 'numeric' })}</h2>
             <div className="flex shrink-0"><button type="button" onClick={() => select(today)} aria-label="Today" title="Today" className={iconButton}><span className="grid size-7 place-items-center rounded-md border border-current text-base tabular-nums">{now.getDate()}</span></button><button type="button" className={iconButton} aria-label="Previous month" onClick={() => move(-1)}><Icon name="left" size={26} /></button><button type="button" className={iconButton} aria-label="Next month" onClick={() => move(1)}><Icon name="right" size={26} /></button></div>
@@ -257,7 +258,7 @@ function Calendar({ now, chosen, select, events, add, edit, settings, notice }: 
             })}
           </div>
         </section>
-      <section aria-labelledby="agenda-title" className={`${card} min-w-0 space-y-3 p-3 sm:p-4 md:col-start-2 md:row-start-2 xl:col-start-2 xl:row-start-1`}>
+      <section aria-labelledby="agenda-title" className={`${card} min-w-0 space-y-3 p-3 sm:p-4`}>
         <header className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="agenda-title" className="text-xl font-medium tracking-tight sm:text-2xl">Agenda</h2>
           <div className="flex gap-0.5 rounded-full bg-glass p-0.5" role="group" aria-label="Agenda period">{([['day', 'Day'], ['week', 'Week']] as const).map(([id, label]) => <button type="button" key={id} onClick={() => setView(id)} aria-pressed={view === id} className={`${control} rounded-full px-3 text-sm font-medium ${view === id ? 'bg-lavender text-brand' : 'text-muted hover:bg-lavender'}`}>{label}</button>)}</div>
@@ -379,7 +380,7 @@ function FoodArt({ image, className = '' }: { image: FoodImage | FoodMatch; clas
 }
 
 function FridgeShelves({ items, onEdit }: { items: Entry[]; onEdit: (item: Entry) => void }) {
-  if (!items.length) return <div className={`${arrive} flex min-h-24 items-center gap-3 rounded-card bg-agenda p-4 text-agenda-accent`}>
+  if (!items.length) return <div className={`${arrive} flex w-full max-w-md min-h-24 items-center gap-3 rounded-card bg-agenda p-4 text-agenda-accent`}>
     <Icon name="fridge" size={32} /><p className="text-sm font-medium">Empty<span className="sr-only"> fridge</span></p>
   </div>
   return <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -1127,7 +1128,7 @@ function App() {
           <FoodArt image={kitchenIntro[list].image} className="size-20 shrink-0 sm:size-24" />
           <p className="min-w-0 flex-1 break-words text-base font-medium">{resetFilter ? 'No matches' : copy[list].empty}</p>
           {resetFilter && <Action icon="close" label="Reset filter" onClick={resetFilter} />}
-        </div> : list === 'recipes' ? <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4">
+        </div> : list === 'recipes' ? <ul className="grid grid-cols-2 gap-3 sm:gap-5">
           {items.map((item, index) => <li key={item.id} style={stagger(index)} className={`${arrive} min-w-0`}>
             <button type="button" onClick={() => setViewRecipe(item)} aria-haspopup="dialog" className={`${feedback} group block w-full rounded-[20px] text-left`}>
               <span className={`${kitchenColors[index % kitchenColors.length]} grid aspect-[1.18] place-items-center rounded-card sm:aspect-[1.65]`}><FoodArt image={foodImage(item.name, true, item.detail, item.instructions)} className="size-[95%] motion-safe:transition-[scale,rotate] motion-safe:duration-300 motion-safe:ease-touch motion-safe:group-hover:scale-105 motion-safe:group-hover:-rotate-2 motion-safe:group-focus-visible:scale-105" /></span>
@@ -1177,7 +1178,7 @@ function App() {
   if ((!hasSnapshot && !loading && failure) || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><h1 className="text-3xl font-medium">bimi.</h1><p role="alert">{failure}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">Household access key<input name="key" type="password" autoComplete="current-password" required className={field}/></label><p className="text-sm text-muted">This device will remember your login. Use only on a trusted device.</p><button className={primary}>Connect</button></form> : <button className={primary} onClick={load}>Try again</button>}<button className={secondary} onClick={returnToEntry}>Back</button></section></main>
   const profileButton = <button type="button" onClick={() => setDialog('profile')} aria-haspopup="dialog" aria-label={`Profile — ${name.name}`} title="Profile" className={roundLink}><Avatar id={member} className="size-12 text-base" /></button>
   return <div className="min-h-dvh" aria-busy={busy}>
-    <main id="main" tabIndex={-1} className={`mx-auto w-full ${tab === 'calendar' ? 'max-w-[1280px]' : 'max-w-[2400px]'} space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 lg:px-8 2xl:px-10 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
+    <main id="main" tabIndex={-1} className={`mx-auto w-full ${pageLayout(tab)} space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
         {updateReady && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Bimi has a new version. <button type="button" className={textAction} onClick={() => location.reload()}>Reload</button></p>}
         {loading && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{hasSnapshot ? `Last synced ${new Date(syncedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}. Updating — read only.` : slow ? 'Connecting to the server. The free server may need about a minute to wake up.' : 'Connecting to your household…'}</p>}
         {!loading && hasSnapshot && !ready.current && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Last confirmed data · read only until the server reconnects.</p>}
