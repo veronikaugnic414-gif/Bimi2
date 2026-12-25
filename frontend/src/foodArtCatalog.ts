@@ -1,5 +1,5 @@
 // Each index is the row-major cell of an optimized, transparent WebP atlas.
-export type FoodMatch = { atlas: 'fridge' | 'extra' | 'recipes'; index: number }
+export type FoodMatch = { atlas: 'fridge' | 'extra' | 'recipes' | 'home-recipes'; index: number }
 type Row = readonly [id: string, aliases: string]
 // ~ denotes a word stem, useful for Ukrainian inflections. Other words match exactly.
 const fridge: Row[] = [
@@ -94,6 +94,24 @@ const recipes: Row[] = [
   ['chocolate-cake','~шоколадн ~торт|~шоколадн ~кекс|chocolate cake|brownie|brownies'],
   ['vegetable-rice','рис ~овоч|~овоч ~рис|vegetable rice|rice bowl'],
 ]
+const homeRecipes: Row[] = [
+  ['chicken-mushroom-pie','~пиріг&~кур&~гриб|~пирог&~кур&~гриб|chicken&mushroom&pie|~кур&~гриб&~пиріг'],
+  ['chicken-alfredo','~альфредо|alfredo'],
+  ['chimichurri-steak','~чімічур|~чимичур|chimichurri'],
+  ['potato-gratin','~гратен|~дофінуа|gratin|dauphinois'],
+  ['bolognese','~болоньєз|~болонез|bolognese'],
+  ['steak-avocado-salad','~салат&~стейк&~авокад|steak&avocado&salad|~салат&~ялович&~авокад'],
+  ['crispy-chicken-salad','~салат&~кур&~хруст|crispy&chicken&salad'],
+  ['creamy-chicken-pasta','~паст&~кур&~вершк|~макарон&~кур&~вершк|creamy&chicken&pasta|~паст&~кур&~карамеліз'],
+  ['vegetable-salad','~овочев&~салат|vegetable&salad|mixed&salad'],
+  ['chicken-curry','~кур&~карі|~кур&~каррі|chicken&curry'],
+  ['tomato-soup','~томат&~суп|~помідор&~суп|tomato&soup'],
+  ['roasted-potatoes','~запечен&~картопл|~смажен&~картопл|roasted&potatoes|crispy&potatoes'],
+  ['chicken-mushroom-casserole','~запікан&~кур&~гриб|~кур&~гриб&~вершк|chicken&mushroom&casserole'],
+  ['grilled-steak','~стейк&~грил|grilled&steak|~стейк&~овоч'],
+  ['chicken-wrap','~шаурм&~кур|~рол&~кур|~тортил&~кур|chicken&wrap|chicken&burrito'],
+  ['stuffed-potato','~фарширован&~картопл|~картопл&~начинк|stuffed&potato|loaded&potato'],
+]
 const connectors = new Set(['з', 'із', 'зі', 'на', 'та', 'і', 'й', 'with', 'and', 'on'])
 const words = (value: string): string[] => (value.normalize('NFKC').toLowerCase()
   .replace(/[’ʼ'`]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []).filter(word => !connectors.has(word))
@@ -105,13 +123,14 @@ function find(value: string, sources: readonly [FoodMatch['atlas'], Row[]][]): F
   for (const [atlas, rows] of sources) {
     rows.forEach(([, aliases], index) => {
       for (const alias of aliases.split('|')) {
-        const parts = alias.split(' ').filter(word => !connectors.has(word))
-        const matches = tokens.some((_, start) => parts.every((part, offset) => {
-          const token = tokens[start + offset]
-          return !!token && (part.startsWith('~') ? token.startsWith(part.slice(1)) : token === part)
-        }))
+        const unordered = alias.includes('&')
+        const parts = alias.split(unordered ? '&' : ' ').filter(word => !connectors.has(word))
+        const tokenMatches = (part: string, token?: string) => !!token && (part.startsWith('~') ? token.startsWith(part.slice(1)) : token === part)
+        const matches = unordered
+          ? parts.every(part => tokens.some(token => tokenMatches(part, token)))
+          : tokens.some((_, start) => parts.every((part, offset) => tokenMatches(part, tokens[start + offset])))
         // Multi-word names beat ambiguous single ingredients (e.g. cottage cheese).
-        const score = parts.length * 100 + alias.replaceAll('~','').length
+        const score = parts.length * 100 + alias.replaceAll('~','').length + (atlas === 'home-recipes' && index < 8 ? 500 : 0)
         if (matches && score > bestScore) { best = { atlas, index }; bestScore = score }
       }
     })
@@ -123,5 +142,7 @@ export function matchIngredient(name: string): FoodMatch | undefined {
 }
 export function matchRecipe(name: string, ingredients = ''): FoodMatch | undefined {
   // Prefer the actual dish. Custom recipes can use an ingredient image instead.
-  return find(name, [['recipes', recipes]]) ?? matchIngredient(name) ?? ingredients.split(/[,;\n]/).map(matchIngredient).find(Boolean)
+  return find(name, [['home-recipes', homeRecipes], ['recipes', recipes]])
+    ?? (words(name).some(word => word.startsWith('салат') || word === 'salad') ? { atlas: 'home-recipes', index: 8 } : undefined)
+    ?? matchIngredient(name) ?? ingredients.split(/[,;\n]/).map(matchIngredient).find(Boolean)
 }
