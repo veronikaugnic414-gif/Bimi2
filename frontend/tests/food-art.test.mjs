@@ -43,11 +43,11 @@ test('English, punctuation, case, inflection and specific phrases', () => {
   assert.deepEqual(matchRecipe('Avocado toast'), { atlas: 'recipes', index: 12 })
   assert.deepEqual(matchRecipe('Chicken noodle soup'), { atlas: 'recipes', index: 4 })
 })
-test('Custom recipes use the known ingredient; unknown names remain neutral', () => {
-  assert.deepEqual(matchRecipe('Мій особливий рецепт', 'томати, сир'), { atlas: 'fridge', index: 0 })
+test('Custom recipes always use a cooked-dish illustration; unknown groceries remain neutral', () => {
+  assert.deepEqual(matchRecipe('Мій особливий рецепт', 'томати, сир'), { atlas: 'wrap-recipes', index: 7 })
   assert.equal(matchIngredient(''), undefined)
   assert.equal(matchIngredient('Paper towels'), undefined)
-  assert.equal(matchRecipe('Нова страва'), undefined)
+  assert.deepEqual(matchRecipe('Нова страва'), { atlas: 'wrap-recipes', index: 7 })
   assert.equal(matchIngredient('champion'), undefined)
 })
 
@@ -72,4 +72,29 @@ test('Mixed and unknown salads remain distinct from individual ingredients', () 
   assert.deepEqual(matchRecipe('Цезар з куркою'), { atlas: 'recipes', index: 11 })
   assert.deepEqual(matchRecipe('Greek salad'), { atlas: 'recipes', index: 10 })
   assert.deepEqual(matchRecipe('Chicken Alfredo pasta'), { atlas: 'home-recipes', index: 1 })
+})
+
+const lavashRecipes = [
+  'Солоні налисники з куркою та сиром',
+  'Запечений лаваш із куркою, сулугуні та томатами',
+  'Лаваш із тунцем, яйцем, сиром та свіжим огірком',
+  'Солодкий запечений лаваш із сиром, бананом та корицею',
+]
+lavashRecipes.forEach((name, index) => test(`lavash or crepes: ${name}`, () => {
+  assert.deepEqual(matchRecipe(name), { atlas: 'wrap-recipes', index })
+}))
+test('Unknown dishes never use raw grocery art', () => {
+  assert.deepEqual(matchRecipe('Смачний обід з картоплею', 'томати, картопля'), { atlas: 'wrap-recipes', index: 7 })
+  assert.equal(matchRecipe(''), undefined)
+  assert.deepEqual(matchRecipe('Лаваш на сніданок'), { atlas: 'wrap-recipes', index: 4 })
+})
+
+test('Pilaf, toast, and couscous are illustrated as their own cooked dishes', () => {
+  assert.deepEqual(matchRecipe('Плов з куркою'), { atlas: 'grain-recipes', index: 0 })
+  assert.deepEqual(matchRecipe('Тост з сиром'), { atlas: 'grain-recipes', index: 1 })
+  assert.deepEqual(matchRecipe('Салат з кускусом та овочами'), { atlas: 'grain-recipes', index: 2 })
+  assert.deepEqual(matchRecipe('Кускус'), { atlas: 'grain-recipes', index: 3 })
+  assert.deepEqual(matchRecipe('Тост з авокадо'), { atlas: 'recipes', index: 12 })
+  assert.deepEqual(matchRecipe('Couscous salad'), { atlas: 'grain-recipes', index: 2 })
+  assert.deepEqual(matchRecipe('Plov'), { atlas: 'grain-recipes', index: 0 })
 })
