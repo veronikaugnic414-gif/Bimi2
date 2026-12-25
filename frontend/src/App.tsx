@@ -1,5 +1,6 @@
 import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot, clearCredentials } from './api'
 import { AchievementArt } from './AchievementArt'
+import { matchIngredient, matchRecipe, type FoodMatch } from './foodArtCatalog'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 const paths = {
@@ -298,20 +299,40 @@ const isKitchenTab = (id: Tab): id is KitchenTab => kitchenTabs.some(item => ite
 const kitchenChip = `${pillControl} border border-line hover:bg-lavender`
 
 type FoodImage = 'toast' | 'oats' | 'avocado' | 'milk' | 'eggs' | 'basket' | 'plate'
-const foodImage = (name: string, dish = false): FoodImage => {
-  const normalized = name.toLowerCase()
-  if (dish && /toast|bruschetta|тост|брускет/.test(normalized)) return 'toast'
-  if (dish && /oats?|oatmeal|porridge|granola|вівсян|каш|гранол/.test(normalized)) return 'oats'
-  if (/avocado|авокад/.test(normalized)) return 'avocado'
-  if (/milk|молок/.test(normalized)) return 'milk'
-  if (/eggs?|яйц/.test(normalized)) return 'eggs'
-  return dish ? 'plate' : 'basket'
+const foodImage = (name: string, dish = false, ingredients = ''): FoodImage | FoodMatch =>
+  (dish ? matchRecipe(name, ingredients) : matchIngredient(name)) ?? (dish ? 'plate' : 'basket')
+
+const foodAtlases = {
+  fridge: { url: new URL('./assets/fridge.webp', import.meta.url).href, columns: 6 },
+  extra: { url: new URL('./assets/extra.webp', import.meta.url).href, columns: 5 },
+  recipes: { url: new URL('./assets/recipes.webp', import.meta.url).href, columns: 5 },
+}
+function FoodAtlasArt({ match, className }: { match: FoodMatch; className: string }) {
+  const { url, columns } = foodAtlases[match.atlas]
+  const cell = 160
+  const x = (match.index % columns) * cell
+  const y = Math.floor(match.index / columns) * cell
+  return <svg aria-hidden="true" viewBox="0 0 160 160" className={className}>
+    <svg width={cell} height={cell} viewBox={`${x} ${y} ${cell} ${cell}`} overflow="hidden">
+      <image href={url} width={columns * cell} height={columns * cell} preserveAspectRatio="none" />
+    </svg>
+  </svg>
+}
+function FoodNameInput({ label, initialName = '', dish = false }: { label: string; initialName?: string; dish?: boolean }) {
+  const [name, setName] = useState(initialName)
+  return <label className="grid gap-1 text-sm font-medium">{label}
+    <span className="flex items-center gap-2">
+      <input className={`${field} min-w-0 flex-1`} name="name" required maxLength={120} value={name} onChange={event => setName(event.target.value)} data-initial-focus="" />
+      <FoodArt image={foodImage(name, dish)} className="size-14 shrink-0" />
+    </span>
+  </label>
 }
 
 const kitchenColors = ['bg-[#e1ebcc]', 'bg-[#fbdeda]', 'bg-[#ede5fa]', 'bg-[#f9ebd4]'] as const
 
-function FoodArt({ image, className = '' }: { image: FoodImage; className?: string }) {
+function FoodArt({ image, className = '' }: { image: FoodImage | FoodMatch; className?: string }) {
   const id = useId()
+  if (typeof image !== 'string') return <FoodAtlasArt match={image} className={className} />
   const filled = (tone: string) => `url(#${id}-${tone})`
   const avocado = <><path d="M52 48c14-11 34-9 46 4 13 15 11 33 25 51 12 17 1 33-21 42-30 13-62 1-70-17-8-17 7-29 11-45 3-13 1-28 9-35Z" fill="#456a31"/><path d="M58 48c12-7 26-5 37 7 13 14 11 32 24 50 9 13 0 25-19 33-27 12-55 3-62-12-7-16 7-28 11-43 4-12 1-27 9-35Z" fill={filled('green')}/><path d="M61 58c9-5 20-2 27 6 11 13 9 30 20 44 7 8 0 18-13 23-21 8-42 3-47-8-5-11 5-21 10-35 4-11-2-24 3-30Z" fill="#e2ec94"/><ellipse cx="78" cy="111" rx="19" ry="17" fill={filled('seed')}/><path d="M65 108c2-6 8-10 14-10" stroke="#f5b483" strokeWidth="3" strokeLinecap="round"/></>
   const plate = <><ellipse cx="112" cy="102" rx="79" ry="59" transform="rotate(-12 112 102)" fill="#fff5e5"/><ellipse cx="112" cy="102" rx="65" ry="46" transform="rotate(-12 112 102)" fill="#f6dec6" stroke="#fffdf3" strokeWidth="3"/></>
@@ -690,7 +711,7 @@ function WeeklyMenu({ start, today, meals, recipes, onWeek, onAdd, onEdit }: {
             const recipe = recipes.find(item => item.id === meal.recipe)
             return <li key={meal.id}>
               <button type="button" aria-haspopup="dialog" onClick={() => onEdit(meal)} className={`${feedback} flex min-h-16 w-full min-w-0 items-center gap-2 rounded-2xl bg-glass p-1.5 text-left hover:bg-lavender`}>
-                <FoodArt image={foodImage(recipe?.name ?? meal.name, true)} className={`${kitchenColors[(index + mealIndex) % kitchenColors.length]} size-14 shrink-0 rounded-xl`} />
+                <FoodArt image={foodImage(recipe?.name ?? meal.name, true, recipe?.detail)} className={`${kitchenColors[(index + mealIndex) % kitchenColors.length]} size-14 shrink-0 rounded-xl`} />
                 <span className="min-w-0 flex-1 break-words text-base font-medium">{meal.name}</span><Icon name="right" size={21} className="text-muted" />
               </button>
             </li>
@@ -1028,7 +1049,7 @@ function App() {
     setNotice(needed.length ? '' : 'No new ingredients to add.')
   }
   const form = (list: List | 'chores', existing?: Entry | null) => <form key={`${list}-${existing?.id ?? (list === 'calendar' ? selected : 'new')}`} onSubmit={e => save(e, list, existing)} className="grid gap-4">
-    <label className="grid gap-1 text-sm font-medium">{copy[list].label}<input className={field} name="name" required maxLength={120} defaultValue={existing?.name} data-initial-focus={list === 'chores' ? undefined : ''} /></label>
+    {list === 'fridge' || list === 'recipes' || list === 'shopping' ? <FoodNameInput label={copy[list].label} initialName={existing?.name} dish={list === 'recipes'} /> : <label className="grid gap-1 text-sm font-medium">{copy[list].label}<input className={field} name="name" required maxLength={120} defaultValue={existing?.name} data-initial-focus={list === 'chores' ? undefined : ''} /></label>}
     {(list === 'finance' || list === 'points') && <label className="grid gap-1 text-sm font-bold">{list === 'finance' ? 'Amount (₴)' : 'Points'}<input className={field} type="number" name="amount" min={list === 'finance' ? '0.01' : '1'} step={list === 'finance' ? '0.01' : '1'} max="1000000" required defaultValue={existing?.amount} /></label>}
     {list === 'points' && <label className="grid gap-1 text-sm font-medium">Notes (optional)<textarea className={field} name="instructions" rows={3} maxLength={500} defaultValue={existing?.instructions} /></label>}
     {(['calendar', 'menu', 'fridge', 'finance'] as string[]).includes(list) && <label className="grid gap-1 text-sm font-bold">{list === 'fridge' ? 'Use by' : 'Date'}<input className={field} type="date" name="date" required={list !== 'fridge'} defaultValue={existing?.date || (list === 'calendar' ? selected : list === 'menu' ? mealDate : list === 'fridge' ? '' : date)} /></label>}
@@ -1078,7 +1099,7 @@ function App() {
         </div> : list === 'recipes' ? <ul className="grid grid-cols-2 gap-3 sm:gap-5">
           {items.map((item, index) => <li key={item.id} style={stagger(index)} className={`${arrive} min-w-0`}>
             <button type="button" onClick={() => setViewRecipe(item)} aria-haspopup="dialog" className={`${feedback} group block w-full rounded-[20px] text-left`}>
-              <span className={`${kitchenColors[index % kitchenColors.length]} grid aspect-[1.18] place-items-center rounded-card sm:aspect-[1.65]`}><FoodArt image={foodImage(item.name, true)} className="size-[95%] motion-safe:transition-[scale,rotate] motion-safe:duration-300 motion-safe:ease-touch motion-safe:group-hover:scale-105 motion-safe:group-hover:-rotate-2 motion-safe:group-focus-visible:scale-105" /></span>
+              <span className={`${kitchenColors[index % kitchenColors.length]} grid aspect-[1.18] place-items-center rounded-card sm:aspect-[1.65]`}><FoodArt image={foodImage(item.name, true, item.detail)} className="size-[95%] motion-safe:transition-[scale,rotate] motion-safe:duration-300 motion-safe:ease-touch motion-safe:group-hover:scale-105 motion-safe:group-hover:-rotate-2 motion-safe:group-focus-visible:scale-105" /></span>
               <span className="mt-2 block break-words px-1 text-base font-medium sm:text-xl">{item.name}</span>
             </button>
           </li>)}
@@ -1204,7 +1225,7 @@ function App() {
       </div>
     </Modal>}
     {viewRecipe && <Modal title={viewRecipe.name} close={() => setViewRecipe(null)} sheet>
-      <div className={`${kitchenColors[foodImage(viewRecipe.name, true) === 'oats' ? 1 : 0]} grid h-44 place-items-center rounded-[20px] sm:h-52`}><FoodArt image={foodImage(viewRecipe.name, true)} className="size-full" /></div>
+      <div className={`${kitchenColors[0]} grid h-44 place-items-center rounded-[20px] sm:h-52`}><FoodArt image={foodImage(viewRecipe.name, true, viewRecipe.detail)} className="size-full" /></div>
       {viewRecipe.detail?.trim() && <section className="space-y-1"><h3 className="font-medium">Ingredients</h3><p className="whitespace-pre-wrap break-words text-base text-muted">{viewRecipe.detail}</p></section>}
       {viewRecipe.instructions?.trim() && <section className="space-y-1"><h3 className="font-medium">Method</h3><p className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{viewRecipe.instructions}</p></section>}
       {tab === 'recipes' && <div className="flex flex-wrap justify-between gap-2"><Action icon="trash" label="Delete recipe" onClick={() => { remove('recipes', viewRecipe.id); setViewRecipe(null) }} /><Action icon="edit" label="Edit recipe" dialog onClick={() => { openEditor('recipes', viewRecipe); setViewRecipe(null) }} /></div>}

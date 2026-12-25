@@ -24,6 +24,11 @@ self.addEventListener('fetch', event => {
   event.respondWith(caches.open(CACHE).then(async cache => {
     const hit = await cache.match(event.request)
     if (hit) return hit
-    return fetch(event.request)
+    const response = await fetch(event.request)
+    // Store only the versioned food illustrations on first use, not API data.
+    if (response.ok && /\/(assets)\/(fridge|extra|recipes)-[^/]+\.webp$/.test(url.pathname)) {
+      try { await cache.put(event.request, response.clone()) } catch { /* image remains usable if storage is full */ }
+    }
+    return response
   }))
 })
