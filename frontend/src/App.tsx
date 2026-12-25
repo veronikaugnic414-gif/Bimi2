@@ -306,6 +306,7 @@ const foodAtlases = {
   fridge: { url: new URL('./assets/fridge.webp', import.meta.url).href, columns: 6 },
   extra: { url: new URL('./assets/extra.webp', import.meta.url).href, columns: 5 },
   recipes: { url: new URL('./assets/recipes.webp', import.meta.url).href, columns: 5 },
+  'home-recipes': { url: new URL('./assets/home-recipes.webp', import.meta.url).href, columns: 4 },
 }
 function FoodAtlasArt({ match, className }: { match: FoodMatch; className: string }) {
   const { url, columns } = foodAtlases[match.atlas]
@@ -884,6 +885,12 @@ function App() {
   const [selected, setSelected] = useState(() => keyDate(now))
   const [menuWeekKey, setMenuWeekKey] = useState<string | null>(null)
   const [mealDate, setMealDate] = useState('')
+  const [updateReady, setUpdateReady] = useState(false)
+  useEffect(() => {
+    const update = () => setUpdateReady(true)
+    window.addEventListener('bimi-update-ready', update)
+    return () => window.removeEventListener('bimi-update-ready', update)
+  }, [])
   const [dialog, setDialog] = useState<'more' | 'profile' | 'chores' | 'expense' | 'limit' | 'event' | 'editor' | 'choreDetails' | 'calendarSettings' | 'plantEditor' | null>(null)
   const [editorList, setEditorList] = useState<EditorList>('menu')
   const [notice, setNotice] = useState('')
@@ -1147,6 +1154,7 @@ function App() {
   const profileButton = <button type="button" onClick={() => setDialog('profile')} aria-haspopup="dialog" aria-label={`Profile — ${name.name}`} title="Profile" className={roundLink}><Avatar id={member} className="size-12 text-base" /></button>
   return <div className="min-h-dvh" aria-busy={busy}>
     <main id="main" tabIndex={-1} className={`mx-auto max-w-[1240px] space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
+        {updateReady && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Bimi has a new version. <button type="button" className={textAction} onClick={() => location.reload()}>Reload</button></p>}
         {loading && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{hasSnapshot ? `Last synced ${new Date(syncedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}. Updating — read only.` : slow ? 'Connecting to the server. The free server may need about a minute to wake up.' : 'Connecting to your household…'}</p>}
         {!loading && hasSnapshot && !ready.current && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Last confirmed data · read only until the server reconnects.</p>}
         {failure && <p role="alert" className="rounded-xl bg-blush p-3">{failure} <button className={textAction} onClick={load}>Refresh</button></p>}{busy && <p role="status" className="text-sm text-muted">Saving…</p>}

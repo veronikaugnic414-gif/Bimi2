@@ -50,3 +50,26 @@ test('Custom recipes use the known ingredient; unknown names remain neutral', ()
   assert.equal(matchRecipe('Нова страва'), undefined)
   assert.equal(matchIngredient('champion'), undefined)
 })
+
+// Names from the actual screenshots (not seeded into the application).
+const screenshotRecipes = [
+  'Пиріг на картоплі з куркою та грибами',
+  'Високобілкова Курка Альфредо (Chicken Alfredo)',
+  'Стейк Чімічуррі з хрусткою картоплею',
+  'Картопляний Гратен Дофінуа (Gratin Dauphinois)',
+  'Класичний Болоньєзе (Mykyta Snovyda)',
+  'Салат зі стейком, авокадо та томатами черрі',
+  'Салат із хрусткою куркою та запеченою картоплею (Crispy Chicken Salad)',
+  'Вершкова паста з куркою, карамелізованою цибулею та часником',
+  'Овочевий салат', 'Курка карі', 'Томатний суп', 'Запечена картопля',
+  'Запіканка з куркою та грибами', 'Стейк на грилі', 'Chicken wrap', 'Фарширована картопля',
+]
+screenshotRecipes.forEach((name, index) => test(`custom recipe: ${name}`, () => {
+  assert.deepEqual(matchRecipe(name), { atlas: 'home-recipes', index })
+}))
+test('Mixed and unknown salads remain distinct from individual ingredients', () => {
+  assert.deepEqual(matchRecipe('Салат з томатами, огірками та сиром'), { atlas: 'home-recipes', index: 8 })
+  assert.deepEqual(matchRecipe('Цезар з куркою'), { atlas: 'recipes', index: 11 })
+  assert.deepEqual(matchRecipe('Greek salad'), { atlas: 'recipes', index: 10 })
+  assert.deepEqual(matchRecipe('Chicken Alfredo pasta'), { atlas: 'home-recipes', index: 1 })
+})
