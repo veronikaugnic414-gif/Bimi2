@@ -307,6 +307,8 @@ const foodAtlases = {
   extra: { url: new URL('./assets/extra.webp', import.meta.url).href, columns: 5 },
   recipes: { url: new URL('./assets/recipes.webp', import.meta.url).href, columns: 5 },
   'home-recipes': { url: new URL('./assets/home-recipes.webp', import.meta.url).href, columns: 4 },
+  'wrap-recipes': { url: new URL('./assets/wrap-recipes.webp', import.meta.url).href, columns: 3 },
+  'grain-recipes': { url: new URL('./assets/grain-recipes.webp', import.meta.url).href, columns: 2 },
 }
 function FoodAtlasArt({ match, className }: { match: FoodMatch; className: string }) {
   const { url, columns } = foodAtlases[match.atlas]
