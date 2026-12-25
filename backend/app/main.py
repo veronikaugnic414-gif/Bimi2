@@ -3,6 +3,7 @@ import os
 from time import perf_counter
 from fastapi.middleware.cors import CORSMiddleware
 from app.scheduler import start_scheduler
+from app.config import cors_origins
 from app.routers import (
     users,
     finance,
@@ -20,17 +21,17 @@ from app.routers import (
 
 app = FastAPI(
     title="Household App API",
-    description="Backend API для спільного господарства Вероніки та Даші",
+    description="API for the Bimi household planner",
     version="1.0.0"
 )
 
 # Налаштування CORS (для підключення PWA фронтенду)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=cors_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Household-Key", "X-Household-Token"],
     max_age=3600,
     expose_headers=["Server-Timing", "X-Bimi-Device-Token"],
 )
@@ -80,3 +81,4 @@ def healthz(response: Response):
     # No database call. Opening Bimi can wake the server before sign-in.
     response.headers["Cache-Control"] = "no-store"
     return {"status": "ok"}
+
