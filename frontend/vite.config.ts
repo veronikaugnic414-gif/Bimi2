@@ -15,7 +15,7 @@ export default defineConfig({
       const files = ['./index.html', ...assets, ...icons]
       if (existsSync('dist/manifest.json')) files.push('./manifest.json')
       // Food illustrations are requested only when a food view is opened.
-      const initialFiles = files.filter(file => !/\/assets\/(fridge|extra|recipes|home-recipes|wrap-recipes|grain-recipes)-[^/]+\.webp$/.test(file))
+      const initialFiles = files.filter(file => !/\/assets\/(fridge|extra|recipes|home-recipes|wrap-recipes|grain-recipes|full-meals)-[^/]+\.webp$/.test(file))
       const template = readFileSync('sw.js', 'utf8')
       const id = createHash('sha256').update(template).update(files.map(file => readFileSync('dist/' + file)).join('')).digest('hex').slice(0, 16)
       writeFileSync('dist/sw.js', template.replace('__BUILD_ID__', id).replace('__PRECACHE__', JSON.stringify(initialFiles)))

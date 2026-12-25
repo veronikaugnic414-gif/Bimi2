@@ -98,3 +98,28 @@ test('Pilaf, toast, and couscous are illustrated as their own cooked dishes', ()
   assert.deepEqual(matchRecipe('Couscous salad'), { atlas: 'grain-recipes', index: 2 })
   assert.deepEqual(matchRecipe('Plov'), { atlas: 'grain-recipes', index: 0 })
 })
+
+const fullMealCases = [
+  'Рисовий боул з куркою, яйцем та овочами',
+  'Кускус із куркою та йогуртовим соусом',
+  'Домашні солодкі налисники з сиром та бананом',
+  'Курка в спеціях з рисом та овочевим салатом',
+  'Гарячі тости з сиром та шинкою',
+  'Плов із яловичиною/індичкою та томатною ноткою',
+  'Швидкий плов із курячим фаршем та вершковим маслом',
+  '2 Яйця з сиром',
+  'Ніжний плов із куркою та морквою',
+  'Сковитий плов із курячими стегнами та сухофруктами',
+  'Курячі нагетси в хрусткій паніровці з запеченою картоплею',
+  '❄️ [Заморозка] Вареники з картоплею та смаженим луком/вершковим маслом',
+]
+fullMealCases.forEach((name, index) => test(`complete meal: ${name}`, () => {
+  assert.deepEqual(matchRecipe(name), { atlas: 'full-meals', index })
+}))
+test('Main dish has priority over a side dish anywhere in the name', () => {
+  assert.deepEqual(matchRecipe('Вареники з картоплею і смаженим луком'), { atlas: 'full-meals', index: 11 })
+  assert.deepEqual(matchRecipe('Курячі нагетси з картоплею'), { atlas: 'full-meals', index: 10 })
+  assert.deepEqual(matchRecipe('Плов з індичкою та запеченою картоплею'), { atlas: 'grain-recipes', index: 0 })
+  assert.deepEqual(matchRecipe('Салат із куркою та рисом'), { atlas: 'home-recipes', index: 8 })
+  assert.deepEqual(matchRecipe('Курка з овочевим салатом'), { atlas: 'recipes', index: 16 })
+})

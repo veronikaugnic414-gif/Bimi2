@@ -42,7 +42,7 @@ self.addEventListener('fetch', event => {
     if (hit) return hit
     const response = await fetch(event.request)
     // Store only the versioned food illustrations on first use, not API data.
-    if (response.ok && /\/(assets)\/(fridge|extra|recipes|home-recipes|wrap-recipes|grain-recipes)-[^/]+\.webp$/.test(url.pathname)) {
+    if (response.ok && /\/(assets)\/(fridge|extra|recipes|home-recipes|wrap-recipes|grain-recipes|full-meals)-[^/]+\.webp$/.test(url.pathname)) {
       try { await cache.put(event.request, response.clone()) } catch { /* image remains usable if storage is full */ }
     }
     return response

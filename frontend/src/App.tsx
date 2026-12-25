@@ -309,15 +309,18 @@ const foodAtlases = {
   'home-recipes': { url: new URL('./assets/home-recipes.webp', import.meta.url).href, columns: 4 },
   'wrap-recipes': { url: new URL('./assets/wrap-recipes.webp', import.meta.url).href, columns: 3 },
   'grain-recipes': { url: new URL('./assets/grain-recipes.webp', import.meta.url).href, columns: 2 },
+  'full-meals': { url: new URL('./assets/full-meals.webp', import.meta.url).href, columns: 4, rows: 3 },
 }
 function FoodAtlasArt({ match, className }: { match: FoodMatch; className: string }) {
-  const { url, columns } = foodAtlases[match.atlas]
+  const atlas = foodAtlases[match.atlas]
+  const { url, columns } = atlas
+  const rows = 'rows' in atlas ? atlas.rows : columns
   const cell = 160
   const x = (match.index % columns) * cell
   const y = Math.floor(match.index / columns) * cell
   return <svg aria-hidden="true" viewBox="0 0 160 160" className={className}>
     <svg width={cell} height={cell} viewBox={`${x} ${y} ${cell} ${cell}`} overflow="hidden">
-      <image href={url} width={columns * cell} height={columns * cell} preserveAspectRatio="none" />
+      <image href={url} width={columns * cell} height={rows * cell} preserveAspectRatio="none" />
     </svg>
   </svg>
 }
