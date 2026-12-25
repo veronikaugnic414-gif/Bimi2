@@ -69,5 +69,7 @@ try {
     assert.ok(files.some(p=>p.endsWith('.js')))
     assert.ok(files.some(p=>p.endsWith('.css')))
     for(const file of files){assert.ok(existsSync('dist/'+file));assert.ok(!file.includes('/api/'))}
+    assert.ok(!files.some(file => /\/assets\/(fridge|extra|recipes|home-recipes|wrap-recipes|grain-recipes|full-meals|world-recipes)-[^/]+\.webp$/.test(file)), 'Food atlases must load on demand')
   })
 } finally { await vite.close() }
+

@@ -3,6 +3,8 @@ import ast
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
+from app.config import cors_origins
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,6 +23,20 @@ class SecurityTests(unittest.TestCase):
                 self.assertTrue(deps, f"Missing access check on {module}")
                 self.assertIn("Depends(redesign.authorize)", ast.unparse(deps[0].value))
 
+    def test_cors_allows_only_known_and_explicit_origins(self):
+        with patch.dict("os.environ", {"BIMI_CORS_ORIGINS": ""}):
+            origins = cors_origins()
+            self.assertIn("https://bimi2.vercel.app", origins)
+            self.assertIn("http://localhost:5173", origins)
+            self.assertNotIn("*", origins)
+        with patch.dict("os.environ", {"BIMI_CORS_ORIGINS": "https://bimi-preview.example.test/"}):
+            self.assertIn("https://bimi-preview.example.test", cors_origins())
+            self.assertIn("https://bimi2.vercel.app", cors_origins())
+        for invalid in ("*", "https://*.vercel.app", "https://example.test/path"):
+            with patch.dict("os.environ", {"BIMI_CORS_ORIGINS": invalid}):
+                with self.assertRaises(ValueError):
+                    cors_origins()
+
     def test_all_backend_tables_are_in_migration(self):
         sql = (ROOT / "migrations/20261227_security_advisor.sql").read_text()
         tables = set()
@@ -38,3 +54,4 @@ class SecurityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

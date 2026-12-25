@@ -1,0 +1,29 @@
+# Local credentials and environment overrides (templates are safe to commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Node
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Local deployment and debugging
+.vercel/
+*.log
+playwright-report/
+test-results/
