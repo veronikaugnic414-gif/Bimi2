@@ -1,3 +1,5 @@
+import { readLanguage, setLanguage, locale, tr, tf, type Language } from './i18n'
+import { generateMealIdeas, recommendSaved } from './mealRecommendations'
 import { pageLayout } from './pageLayout'
 import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot, clearCredentials } from './api'
 import { AchievementArt } from './AchievementArt'
@@ -85,8 +87,8 @@ const keyDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() 
 const fromKey = (key: string) => new Date(`${key}T12:00:00`)
 const shiftDay = (date: Date, offset: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset, 12)
 const mondayOf = (date: Date) => shiftDay(date, -((date.getDay() + 6) % 7))
-const formatDate = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', options).format(date)
-const money = (amount: number) => `₴${amount.toLocaleString('en-GB', { maximumFractionDigits: 2 })}`
+const formatDate = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale(), options).format(date)
+const money = (amount: number) => `₴${amount.toLocaleString(locale(), { maximumFractionDigits: 2 })}`
 const uid = () => crypto.randomUUID()
 const liquid = 'border border-sheen bg-panel shadow-liquid supports-[backdrop-filter:blur(1px)]:bg-glass backdrop-blur-md backdrop-saturate-150'
 const card = `rounded-card ${liquid}`
@@ -109,7 +111,7 @@ type EditorList = KitchenTab | 'points'
 type Data = Record<List | 'chores' | 'logs', Entry[]> & { limit: number }
 
 function Action({ icon, label, onClick, type = 'button', tone = 'plain', dialog = false, text }: { icon: Glyph; label: string; onClick?: () => void; type?: 'button' | 'submit'; tone?: 'plain' | 'strong'; dialog?: boolean; text?: string }) {
-  return <button type={type} aria-label={label} title={text ? undefined : label} aria-haspopup={dialog ? 'dialog' : undefined} className={text ? tone === 'strong' ? primary : secondary : `${roundControl} ${tone === 'strong' ? 'bg-graphite text-white hover:bg-[#453764]' : 'text-ink hover:bg-lavender'}`} onClick={onClick}><Icon name={icon} size={24} />{text}</button>
+  return <button type={type} aria-label={tr(label)} title={text ? undefined : label} aria-haspopup={dialog ? 'dialog' : undefined} className={text ? tone === 'strong' ? primary : secondary : `${roundControl} ${tone === 'strong' ? 'bg-graphite text-white hover:bg-[#453764]' : 'text-ink hover:bg-lavender'}`} onClick={onClick}><Icon name={icon} size={24} />{tr(text)}</button>
 }
 
 const choreTemplates = [
@@ -127,12 +129,12 @@ function Avatar({ id, className = '' }: { id: Member; className?: string }) {
 
 const handsetSideInsets = 'handset:px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))]!'
 
-function EntryScreen({ onChoose }: { onChoose: (person: Member) => void }) {
+function EntryScreen({ onChoose, language, chooseLanguage }: { onChoose: (person: Member) => void; language: Language; chooseLanguage: (value: Language) => void }) {
   return <main id="main" className={`grid min-h-dvh place-items-center px-4 py-6 sm:py-12 ${handsetSideInsets} handset:pt-[max(1.5rem,calc(env(safe-area-inset-top)_+_1rem))]! handset:pb-[max(1.5rem,env(safe-area-inset-bottom))]!`}>
     <section aria-labelledby="entry-title" className={`${liquid} w-full max-w-[420px] rounded-hero px-5 py-9 text-center sm:px-9 sm:py-12`}>
-      <h1 id="entry-title" tabIndex={-1} className="text-[clamp(3rem,13vw,5rem)] leading-none font-medium tracking-[-.09em]">bimi.</h1>
+      <div className="mb-3 flex justify-end"><LanguageSwitch language={language} onChange={chooseLanguage} /></div><h1 id="entry-title" tabIndex={-1} className="text-[clamp(3rem,13vw,5rem)] leading-none font-medium tracking-[-.09em]">bimi.</h1>
       <div className="my-5 rounded-card bg-blush"><FoodArt image="toast" className="mx-auto h-[clamp(140px,29dvh,224px)] max-w-full" /></div>
-      <ul className="grid grid-cols-2 gap-2" aria-label="Choose a profile">{members.map(person => <li key={person.id}><button type="button" onClick={() => onChoose(person.id)} aria-label={`Sign in as ${person.name}`} className={`${feedback} min-h-12 w-full rounded-full bg-graphite px-2.5 text-base text-white hover:bg-[#453764] focus-visible:outline-brand`}>{person.name}</button></li>)}</ul>
+      <ul className="grid grid-cols-2 gap-2" aria-label={tr("Choose a profile")}>{members.map(person => <li key={person.id}><button type="button" onClick={() => onChoose(person.id)} aria-label={tf("Sign in as {0}", tr(person.name))} className={`${feedback} min-h-12 w-full rounded-full bg-graphite px-2.5 text-base text-white hover:bg-[#453764] focus-visible:outline-brand`}>{tr(person.name)}</button></li>)}</ul>
     </section>
   </main>
 }
@@ -141,7 +143,7 @@ export function Skeleton({ dashboard = false }: { dashboard?: boolean }) {
   const sweep = "relative overflow-hidden before:pointer-events-none before:absolute before:inset-0 before:bg-linear-to-r before:from-transparent before:via-sheen/65 before:to-transparent before:opacity-0 before:content-[''] motion-safe:before:animate-skeleton-sweep motion-safe:before:opacity-100"
   const placeholder = (layout: string) => <div key={layout} className={`${card} ${sweep} ${layout} space-y-3 p-5`}><div className="h-4 w-1/3 rounded-full bg-line" /><div className="h-7 w-2/3 rounded-lg bg-lavender" /></div>
   return <div className="space-y-6">
-    <p className="sr-only" role="status">Loading data</p>
+    <p className="sr-only" role="status">{tr("Loading data")}</p>
     <div aria-hidden="true" className="space-y-6">
       {dashboard ? <>
         {placeholder('min-h-44')}
@@ -152,7 +154,7 @@ export function Skeleton({ dashboard = false }: { dashboard?: boolean }) {
 }
 
 export function EmptyState({ icon, title, action, onAction }: { icon: Glyph; title: string; action?: string; onAction?: () => void }) {
-  return <div className={`${card} flex min-h-20 items-center gap-3 px-4`}><Icon name={icon} size={22} /><p className="min-w-0 flex-1 break-words text-muted">{title}</p>{action && <button type="button" className={secondary} onClick={onAction}>{action}</button>}</div>
+  return <div className={`${card} flex min-h-20 items-center gap-3 px-4`}><Icon name={icon} size={22} /><p className="min-w-0 flex-1 break-words text-muted">{tr(title)}</p>{action && <button type="button" className={secondary} onClick={onAction}>{tr(action)}</button>}</div>
 }
 
 function Modal({ title, close, children, sheet = false }: { title: string; close: () => void; children: ReactNode; sheet?: boolean }) {
@@ -171,7 +173,7 @@ function Modal({ title, close, children, sheet = false }: { title: string; close
   }, [])
   return <dialog ref={ref} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); close() }} onClick={e => { if (e.target === e.currentTarget) close() }} className={`fixed inset-0 h-full max-h-none w-full max-w-none bg-transparent text-ink backdrop:bg-[#201936]/55 backdrop:backdrop-blur-sm handset:pt-[max(1rem,calc(env(safe-area-inset-top)_+_0.5rem))]! ${sheet ? 'open:grid open:items-end sm:open:place-items-center sm:p-4 handset:pl-[env(safe-area-inset-left)]! handset:pr-[env(safe-area-inset-right)]!' : `open:grid open:place-items-center p-4 ${handsetSideInsets} handset:pb-[max(1rem,env(safe-area-inset-bottom))]!`}`}>
     <div className={`${liquid} w-full max-w-lg space-y-4 overflow-auto p-5 motion-safe:animate-bimi-enter handset:min-h-0 ${sheet ? 'mx-auto max-h-[86dvh] rounded-t-hero pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-hero handset:max-h-[min(86dvh,calc(100dvh_-_max(1rem,calc(env(safe-area-inset-top)_+_0.5rem))))]!' : 'max-h-[90dvh] rounded-card handset:max-h-[min(90dvh,calc(100dvh_-_max(1rem,calc(env(safe-area-inset-top)_+_0.5rem))_-_max(1rem,env(safe-area-inset-bottom))))]!'}`}>
-      <div className="flex items-center justify-between gap-3"><h2 id={titleId} className="min-w-0 break-words text-xl font-medium">{title}</h2><Action icon="close" label="Close" onClick={close} /></div>{children}
+      <div className="flex items-center justify-between gap-3"><h2 id={titleId} className="min-w-0 break-words text-xl font-medium">{title}</h2><Action icon="close" label={tr("Close")} onClick={close} /></div>{children}
     </div>
   </dialog>
 }
@@ -179,10 +181,10 @@ function Modal({ title, close, children, sheet = false }: { title: string; close
 export function Navigation({ tab, onNavigate, onMore, expanded, profile }: { tab: Tab; onNavigate: (id: Tab) => void; onMore: () => void; expanded: boolean; profile?: ReactNode }) {
   const item = `${control} flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 sm:gap-2 sm:px-4`
   const selected = 'bg-[color-mix(in_srgb,var(--bimi-brand)_13%,transparent)] text-brand shadow-[inset_0_1px_1px_var(--bimi-sheen)]'
-  return <nav aria-label="Main navigation" className={`pointer-events-none fixed inset-x-0 bottom-[max(0.65rem,env(safe-area-inset-bottom))] z-20 px-4 ${handsetSideInsets}`}>
+  return <nav aria-label={tr("Main navigation")} className={`pointer-events-none fixed inset-x-0 bottom-[max(0.65rem,env(safe-area-inset-bottom))] z-20 px-4 ${handsetSideInsets}`}>
     <div className={`pointer-events-auto mx-auto grid w-fit max-w-full items-center gap-1 rounded-full border border-sheen bg-panel bg-linear-to-b from-sheen/55 via-transparent to-sheen/20 p-1.5 text-ink shadow-[inset_0_1px_1px_var(--bimi-sheen),inset_0_-1px_2px_var(--bimi-sheen),0_7px_24px_-6px_#30264052] supports-[backdrop-filter:blur(1px)]:bg-[color-mix(in_srgb,var(--bimi-panel)_68%,transparent)] backdrop-blur-2xl backdrop-saturate-150 ${profile ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]' : 'grid-cols-2'}`}>
-      <a href={href('dashboard')} onClick={e => { e.preventDefault(); onNavigate('dashboard') }} aria-current={tab === 'dashboard' ? 'page' : undefined} className={`${item} ${tab === 'dashboard' && !expanded ? selected : 'hover:bg-glass'}`}><Icon name="home" size={22} />Home</a>
-      <button type="button" onClick={onMore} aria-haspopup="dialog" aria-expanded={expanded} className={`${item} ${expanded ? selected : 'hover:bg-glass'}`}><Icon name="grid" size={22} />Sections</button>
+      <a href={href('dashboard')} onClick={e => { e.preventDefault(); onNavigate('dashboard') }} aria-current={tab === 'dashboard' ? 'page' : undefined} className={`${item} ${tab === 'dashboard' && !expanded ? selected : 'hover:bg-glass'}`}><Icon name="home" size={22} />{tr("Home")}</a>
+      <button type="button" onClick={onMore} aria-haspopup="dialog" aria-expanded={expanded} className={`${item} ${expanded ? selected : 'hover:bg-glass'}`}><Icon name="grid" size={22} />{tr("Sections")}</button>
       {profile && <div className="sm:ml-1">{profile}</div>}
     </div>
   </nav>
@@ -232,24 +234,24 @@ function Calendar({ now, chosen, select, events, add, edit, settings, notice }: 
   const longDate = (date: Date) => formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })
   return <div className="space-y-3 sm:space-y-4">
     <header className="flex items-center justify-between gap-2">
-      <h1 className={pageHeading}>Calendar</h1>
-      <div className="flex shrink-0 items-center gap-1"><Action icon="settings" label="Calendar settings" dialog onClick={settings} /><Action icon="plus" label="Add event" tone="strong" dialog onClick={() => add(chosen)} /></div>
+      <h1 className={pageHeading}>{tr("Calendar")}</h1>
+      <div className="flex shrink-0 items-center gap-1"><Action icon="settings" label={tr("Calendar settings")} dialog onClick={settings} /><Action icon="plus" label={tr("Add event")} tone="strong" dialog onClick={() => add(chosen)} /></div>
     </header>
-    {notice && <p className="rounded-xl bg-agenda p-3 text-sm text-agenda-accent" role="status">{notice}</p>}
+    {notice && <p className="rounded-xl bg-agenda p-3 text-sm text-agenda-accent" role="status">{tr(notice)}</p>}
     <div className="grid items-start gap-3 md:grid-cols-[minmax(320px,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(230px,.85fr)_minmax(320px,1.15fr)_minmax(320px,1fr)] xl:gap-4">
-        <section aria-label="Selected day" className="relative isolate flex min-h-44 items-end overflow-hidden rounded-hero border border-sheen bg-mist p-4 shadow-liquid md:col-span-2 xl:col-span-1 xl:h-full xl:min-h-[385px]">
+        <section aria-label={tr("Selected day")} className="relative isolate flex min-h-44 items-end overflow-hidden rounded-hero border border-sheen bg-mist p-4 shadow-liquid md:col-span-2 xl:col-span-1 xl:h-full xl:min-h-[385px]">
           <CalendarLandscape />
           <div className={`${liquid} relative w-full rounded-card p-3 sm:p-4`}>
             <time key={chosen} dateTime={chosen} className={`${arrive} inline-block text-2xl font-medium tracking-tight`}>{formatDate(day, { weekday: 'long', day: 'numeric', month: 'short' })}</time>
           </div>
         </section>
-        <section aria-label="Month calendar" className={`${card} py-2 max-[380px]:-mx-4 max-[380px]:px-1 sm:px-3 sm:py-4`}>
+        <section aria-label={tr("Month calendar")} className={`${card} py-2 max-[380px]:-mx-4 max-[380px]:px-1 sm:px-3 sm:py-4`}>
           <div className="flex items-center justify-between gap-1 px-2 pb-2 sm:px-0">
             <h2 key={`${year}-${month}`} className={`${arrive} text-lg font-medium tracking-tight`}>{formatDate(day, { month: 'long', year: 'numeric' })}</h2>
-            <div className="flex shrink-0"><button type="button" onClick={() => select(today)} aria-label="Today" title="Today" className={iconButton}><span className="grid size-7 place-items-center rounded-md border border-current text-base tabular-nums">{now.getDate()}</span></button><button type="button" className={iconButton} aria-label="Previous month" onClick={() => move(-1)}><Icon name="left" size={26} /></button><button type="button" className={iconButton} aria-label="Next month" onClick={() => move(1)}><Icon name="right" size={26} /></button></div>
+            <div className="flex shrink-0"><button type="button" onClick={() => select(today)} aria-label={tr("Today")} title={tr("Today")} className={iconButton}><span className="grid size-7 place-items-center rounded-md border border-current text-base tabular-nums">{now.getDate()}</span></button><button type="button" className={iconButton} aria-label={tr("Previous month")} onClick={() => move(-1)}><Icon name="left" size={26} /></button><button type="button" className={iconButton} aria-label={tr("Next month")} onClick={() => move(1)}><Icon name="right" size={26} /></button></div>
           </div>
           <div className="grid grid-cols-7 justify-items-center text-center">
-            {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(name => <span key={name} className="py-2 text-sm text-muted">{name}</span>)}
+            {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(name => <span key={name} className="py-2 text-sm text-muted">{tr(name)}</span>)}
             {Array.from({ length: start }, (_, i) => <span key={`blank-${i}`} />)}
             {Array.from({ length: count }, (_, i) => {
               const date = new Date(year, month, i + 1, 12), key = keyDate(date), active = key === chosen, current = key === today
@@ -260,8 +262,8 @@ function Calendar({ now, chosen, select, events, add, edit, settings, notice }: 
         </section>
       <section aria-labelledby="agenda-title" className={`${card} min-w-0 space-y-3 p-3 sm:p-4`}>
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="agenda-title" className="text-xl font-medium tracking-tight sm:text-2xl">Agenda</h2>
-          <div className="flex gap-0.5 rounded-full bg-glass p-0.5" role="group" aria-label="Agenda period">{([['day', 'Day'], ['week', 'Week']] as const).map(([id, label]) => <button type="button" key={id} onClick={() => setView(id)} aria-pressed={view === id} className={`${control} rounded-full px-3 text-sm font-medium ${view === id ? 'bg-lavender text-brand' : 'text-muted hover:bg-lavender'}`}>{label}</button>)}</div>
+          <h2 id="agenda-title" className="text-xl font-medium tracking-tight sm:text-2xl">{tr("Agenda")}</h2>
+          <div className="flex gap-0.5 rounded-full bg-glass p-0.5" role="group" aria-label={tr("Agenda period")}>{([['day', 'Day'], ['week', 'Week']] as const).map(([id, label]) => <button type="button" key={id} onClick={() => setView(id)} aria-pressed={view === id} className={`${control} rounded-full px-3 text-sm font-medium ${view === id ? 'bg-lavender text-brand' : 'text-muted hover:bg-lavender'}`}>{tr(label)}</button>)}</div>
         </header>
         {view === 'week' && <div className={`${arrive} flex flex-wrap rounded-2xl bg-glass px-1 py-1`}>
           {week.map(date => {
@@ -269,13 +271,13 @@ function Calendar({ now, chosen, select, events, add, edit, settings, notice }: 
             return <button type="button" key={key} aria-label={longDate(date)} aria-pressed={active} aria-current={key === today ? 'date' : undefined} onClick={() => select(key)} className={`${feedback} grid min-h-12 min-w-11 flex-1 place-items-center content-center rounded-xl text-sm leading-tight ${active ? 'bg-lavender font-medium text-brand' : 'text-muted hover:bg-panel'}`}><span>{formatDate(date, { weekday: 'short' }).slice(0, 2)}</span><span className="text-base tabular-nums">{date.getDate()}</span></button>
           })}
         </div>}
-        <select aria-label="Event type" className={`${secondary} max-w-full`} value={filterBy} onChange={e => setFilterBy(e.target.value as typeof filterBy)}><option value="all">All events</option><option value="event">Events</option><option value="duty">Duty</option></select>
-        <ul className="space-y-3" aria-label="Agenda">
+        <select aria-label={tr("Event type")} className={`${secondary} max-w-full`} value={filterBy} onChange={e => setFilterBy(e.target.value as typeof filterBy)}><option value="all">{tr("All events")}</option><option value="event">{tr("Events")}</option><option value="duty">{tr("Duty")}</option></select>
+        <ul className="space-y-3" aria-label={tr("Agenda")}>
           {agenda.map(group => <li key={group.key} className="grid min-w-0 gap-1.5">
-            {view === 'week' && <time dateTime={group.key} className="text-sm font-medium text-muted">{group.key === today ? 'Today' : formatDate(group.date, { weekday: 'short', day: 'numeric', month: 'short' })}</time>}
+            {view === 'week' && <time dateTime={group.key} className="text-sm font-medium text-muted">{group.key === today ? tr("Today") : formatDate(group.date, { weekday: 'short', day: 'numeric', month: 'short' })}</time>}
             {group.items.length ? <ul className="grid gap-2">{group.items.map((item, index) => <li key={item.id} style={stagger(index)} className={arrive}>
-              <button type="button" aria-haspopup="dialog" onClick={() => edit(item)} className={`${feedback} grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-card px-4 py-2.5 text-left hover:outline hover:outline-brand ${item.member ? 'bg-agenda text-agenda-accent' : 'bg-lavender text-brand'}`}><span className="min-w-0"><span className="block break-words text-base font-medium">{item.name}</span><span className="text-sm">{[item.time, item.member ? members.find(person => person.id === item.member)?.name : undefined].filter(Boolean).join(' · ') || 'All day'}</span></span><Icon name="right" size={20} /></button>
-            </li>)}</ul> : <p className="rounded-card bg-panel p-4 text-sm text-muted">{filterBy === 'all' ? 'Nothing planned' : 'No matching events'}</p>}
+              <button type="button" aria-haspopup="dialog" onClick={() => edit(item)} className={`${feedback} grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-card px-4 py-2.5 text-left hover:outline hover:outline-brand ${item.member ? 'bg-agenda text-agenda-accent' : 'bg-lavender text-brand'}`}><span className="min-w-0"><span className="block break-words text-base font-medium">{item.name}</span><span className="text-sm">{[item.time, item.member ? tr(members.find(person => person.id === item.member)?.name) : undefined].filter(Boolean).join(' · ') || tr("All day")}</span></span><Icon name="right" size={20} /></button>
+            </li>)}</ul> : <p className="rounded-card bg-panel p-4 text-sm text-muted">{filterBy === 'all' ? tr("Nothing planned") : tr("No matching events")}</p>}
           </li>)}
         </ul>
       </section>
@@ -328,7 +330,7 @@ function FoodAtlasArt({ match, className }: { match: FoodMatch; className: strin
 }
 function FoodNameInput({ label, initialName = '', dish = false }: { label: string; initialName?: string; dish?: boolean }) {
   const [name, setName] = useState(initialName)
-  return <label className="grid gap-1 text-sm font-medium">{label}
+  return <label className="grid gap-1 text-sm font-medium">{tr(label)}
     <span className="flex items-center gap-2">
       <input className={`${field} min-w-0 flex-1`} name="name" required maxLength={120} value={name} onChange={event => setName(event.target.value)} data-initial-focus="" />
       <FoodArt image={foodImage(name, dish)} className="size-14 shrink-0" />
@@ -343,12 +345,11 @@ function RecipeFields({ existing }: { existing?: Entry | null }) {
   const [ingredients, setIngredients] = useState(existing?.detail ?? '')
   const [instructions, setInstructions] = useState(existing?.instructions ?? '')
   return <>
-    <label className="grid gap-1 text-sm font-medium">Recipe name
-      <input className={field} name="name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} data-initial-focus="" />
+    <label className="grid gap-1 text-sm font-medium">{tr("Recipe name")}<input className={field} name="name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} data-initial-focus="" />
     </label>
-    {name.trim() && <div aria-label="Automatic recipe illustration" className={`${kitchenColors[0]} grid h-32 place-items-center rounded-card`}><FoodArt image={foodImage(name, true, ingredients, instructions)} className="size-full" /></div>}
-    <label className="grid gap-1 text-sm font-bold">Ingredients<textarea className={field} name="detail" rows={3} placeholder="Separate with commas" value={ingredients} onChange={e => setIngredients(e.target.value)} /></label>
-    <label className="grid gap-1 text-sm font-bold">Method<textarea className={field} name="instructions" rows={3} value={instructions} onChange={e => setInstructions(e.target.value)} /></label>
+    {name.trim() && <div aria-label={tr("Automatic recipe illustration")} className={`${kitchenColors[0]} grid h-32 place-items-center rounded-card`}><FoodArt image={foodImage(name, true, ingredients, instructions)} className="size-full" /></div>}
+    <label className="grid gap-1 text-sm font-bold">{tr("Ingredients")}<textarea className={field} name="detail" rows={3} placeholder={tr("Separate with commas")} value={ingredients} onChange={e => setIngredients(e.target.value)} /></label>
+    <label className="grid gap-1 text-sm font-bold">{tr("Method")}<textarea className={field} name="instructions" rows={3} value={instructions} onChange={e => setInstructions(e.target.value)} /></label>
   </>
 }
 
@@ -381,7 +382,7 @@ function FoodArt({ image, className = '' }: { image: FoodImage | FoodMatch; clas
 
 function FridgeShelves({ items, onEdit }: { items: Entry[]; onEdit: (item: Entry) => void }) {
   if (!items.length) return <div className={`${arrive} flex w-full max-w-md min-h-24 items-center gap-3 rounded-card bg-agenda p-4 text-agenda-accent`}>
-    <Icon name="fridge" size={32} /><p className="text-sm font-medium">Empty<span className="sr-only"> fridge</span></p>
+    <Icon name="fridge" size={32} /><p className="text-sm font-medium">{tr("Empty")}<span className="sr-only"> fridge</span></p>
   </div>
   return <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
     {items.map((item, index) => <li key={item.id} style={stagger(index)} className={`${arrive} min-w-0`}>
@@ -390,7 +391,7 @@ function FridgeShelves({ items, onEdit }: { items: Entry[]; onEdit: (item: Entry
           <FoodArt image={foodImage(item.name)} className="h-16 w-full max-w-24 motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5" />
         </span>
         <span className="mt-2 w-full wrap-anywhere text-sm font-medium">{item.name}</span>
-        {item.date && <time dateTime={item.date} className="text-sm"><span className="sr-only">Use by </span>{formatDate(fromKey(item.date), { day: 'numeric', month: 'short' })}</time>}
+        {item.date && <time dateTime={item.date} className="text-sm"><span className="sr-only">{tr("Use by") + " "}</span>{formatDate(fromKey(item.date), { day: 'numeric', month: 'short' })}</time>}
       </button>
     </li>)}
   </ul>
@@ -489,16 +490,16 @@ function WaterDrop({ level }: { level: number }) {
 function Plants({ now, records, watered, onWater, onEdit }: { now: Date; records: Plant[]; watered: WateringLog; onWater: (id: string) => void; onEdit: (plant: Plant | null) => void }) {
   const plants = records.map(plant => ({ ...plant, ...plantSchedule(plant, now, watered) }))
   return <section aria-labelledby="plant-title" className="space-y-4">
-    <header className="flex items-center justify-between gap-2"><h1 id="plant-title" className={pageHeading}>Plants</h1><Action icon="plus" label="Add plant" tone="strong" dialog onClick={() => onEdit(null)} /></header>
+    <header className="flex items-center justify-between gap-2"><h1 id="plant-title" className={pageHeading}>{tr("Plants")}</h1><Action icon="plus" label={tr("Add plant")} tone="strong" dialog onClick={() => onEdit(null)} /></header>
     <ul className="grid items-start gap-3 md:grid-cols-3">{plants.map((plant, index) => (
       <li key={plant.id} style={stagger(index)} className={`${card} ${arrive} min-w-0 p-3 sm:p-4`}>
         <div className="grid grid-cols-[minmax(64px,88px)_minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
           <PlantArt key={String(plant.wateredToday)} tone={plant.tone} className={`w-full rounded-2xl motion-safe:animate-bimi-score md:col-span-2 md:max-h-40 ${plant.due ? 'bg-blush' : 'bg-agenda'}`} />
           <div className="min-w-0">
-            <h2 className="min-w-0"><button type="button" onClick={() => onEdit(plant)} aria-label={`Edit ${plant.name}`} aria-haspopup="dialog" className={`${feedback} inline-flex min-h-12 max-w-full items-center gap-1.5 rounded-lg text-left text-lg font-medium hover:text-brand`}><span className="min-w-0 wrap-anywhere">{plant.name}</span><Icon name="edit" size={19} className="text-muted" /></button></h2>{plant.room && <p className="wrap-anywhere text-sm text-muted">{plant.room}</p>}
-            <p aria-live="polite" className="text-sm font-medium text-indigo-ink">{plant.wateredToday ? 'Watered' : plant.due ? 'Water due' : <time dateTime={keyDate(plant.next)} aria-label={`Next watering: ${formatDate(plant.next, { day: 'numeric', month: 'long' })}`}>{formatDate(plant.next, { day: 'numeric', month: 'short' })}</time>}</p>
+            <h2 className="min-w-0"><button type="button" onClick={() => onEdit(plant)} aria-label={tf("Edit {0}", plant.name)} aria-haspopup="dialog" className={`${feedback} inline-flex min-h-12 max-w-full items-center gap-1.5 rounded-lg text-left text-lg font-medium hover:text-brand`}><span className="min-w-0 wrap-anywhere">{plant.name}</span><Icon name="edit" size={19} className="text-muted" /></button></h2>{plant.room && <p className="wrap-anywhere text-sm text-muted">{plant.room}</p>}
+            <p aria-live="polite" className="text-sm font-medium text-indigo-ink">{plant.wateredToday ? tr("Watered") : plant.due ? tr("Water due") : <time dateTime={keyDate(plant.next)} aria-label={tf("Next watering: {0}", formatDate(plant.next, { day: 'numeric', month: 'long' }))}>{formatDate(plant.next, { day: 'numeric', month: 'short' })}</time>}</p>
           </div>
-          <button type="button" onClick={() => onWater(plant.id)} aria-label={plant.wateredToday ? `Undo watering ${plant.name}` : `Water ${plant.name}`} title={plant.wateredToday ? 'Undo watering' : 'Water plant'} className={`${roundControl} ${plant.wateredToday ? 'bg-mist' : 'bg-glass'} border border-line hover:bg-mist`}>
+          <button type="button" onClick={() => onWater(plant.id)} aria-label={plant.wateredToday ? tf("Undo watering {0}", plant.name) : tf("Water {0}", plant.name)} title={plant.wateredToday ? tr("Undo watering") : tr("Water plant")} className={`${roundControl} ${plant.wateredToday ? 'bg-mist' : 'bg-glass'} border border-line hover:bg-mist`}>
             <WaterDrop level={plant.level} />
           </button>
         </div>
@@ -517,16 +518,36 @@ function PlantForm({ plant, today, hasHistory, onSave }: { plant: Plant | null; 
     onSave({ id: plant?.id ?? uid(), name, room: read('room'), cycle, firstWatering: read('firstWatering') || plant?.firstWatering || today, tone: plant?.tone ?? 'sage', light: read('light'), tip: read('tip') })
   }
   return <form onSubmit={submit} className="grid min-w-0 gap-3">
-    <label className="grid gap-1 text-sm font-medium">Plant name<input className={field} name="name" required pattern={'.*\\S.*'} maxLength={80} defaultValue={plant?.name} data-initial-focus="" /></label>
-    <label className="grid gap-1 text-sm font-medium">Room <span className="sr-only">(optional)</span><input className={field} name="room" maxLength={50} defaultValue={plant?.room} placeholder="e.g. Living room" /></label>
+    <label className="grid gap-1 text-sm font-medium">{tr("Plant name")}<input className={field} name="name" required pattern={'.*\\S.*'} maxLength={80} defaultValue={plant?.name} data-initial-focus="" /></label>
+    <label className="grid gap-1 text-sm font-medium">{tr("Room") + " "}<span className="sr-only">{tr("(optional)")}</span><input className={field} name="room" maxLength={50} defaultValue={plant?.room} placeholder={tr("e.g. Living room")} /></label>
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-      <label className="grid min-w-0 gap-1 text-sm font-medium">Water every (days)<input className={field} type="number" name="cycle" min="1" max="365" step="1" required defaultValue={plant?.cycle ?? 7} /></label>
-      {!hasHistory && <label className="grid min-w-0 gap-1 text-sm font-medium">Next watering<input className={field} type="date" name="firstWatering" required defaultValue={plant?.firstWatering ?? today} /></label>}
+      <label className="grid min-w-0 gap-1 text-sm font-medium">{tr("Water every (days)")}<input className={field} type="number" name="cycle" min="1" max="365" step="1" required defaultValue={plant?.cycle ?? 7} /></label>
+      {!hasHistory && <label className="grid min-w-0 gap-1 text-sm font-medium">{tr("Next watering")}<input className={field} type="date" name="firstWatering" required defaultValue={plant?.firstWatering ?? today} /></label>}
     </div>
-    <label className="grid gap-1 text-sm font-medium">Light <span className="sr-only">(optional)</span><input className={field} name="light" maxLength={100} defaultValue={plant?.light} placeholder="e.g. Bright, indirect light" /></label>
-    <label className="grid gap-1 text-sm font-medium">Care notes <span className="sr-only">(optional)</span><textarea className={field} name="tip" rows={2} maxLength={500} defaultValue={plant?.tip} /></label>
-    <div className="flex justify-end"><Action icon={plant ? 'check' : 'plus'} type="submit" label={plant ? 'Save changes' : 'Add plant'} tone="strong" /></div>
+    <label className="grid gap-1 text-sm font-medium">{tr("Light") + " "}<span className="sr-only">{tr("(optional)")}</span><input className={field} name="light" maxLength={100} defaultValue={plant?.light} placeholder={tr("e.g. Bright, indirect light")} /></label>
+    <label className="grid gap-1 text-sm font-medium">{tr("Care notes") + " "}<span className="sr-only">{tr("(optional)")}</span><textarea className={field} name="tip" rows={2} maxLength={500} defaultValue={plant?.tip} /></label>
+    <div className="flex justify-end"><Action icon={plant ? 'check' : 'plus'} type="submit" label={plant ? tr("Save changes") : tr("Add plant")} tone="strong" /></div>
   </form>
+}
+
+function LanguageSwitch({ language, onChange }: { language: Language; onChange: (value: Language) => void }) {
+  return <div role="group" aria-label={tr('Language')} className="inline-flex rounded-full border border-line bg-glass p-1">{(['en','uk'] as const).map(value => <button key={value} type="button" lang={value} aria-pressed={language === value} onClick={() => onChange(value)} className={`${feedback} rounded-full px-3 py-2 text-xs font-bold ${language === value ? 'bg-lavender text-brand' : 'text-muted'}`}>{value === 'uk' ? 'UA' : 'EN'}</button>)}</div>
+}
+function MealSuggestions({recipes, fridge, today, language, onRecipe, onBrowse, onFridge}: {recipes: Entry[]; fridge: Entry[]; today: string; language: Language; onRecipe: (recipe: Entry) => void; onBrowse: () => void; onFridge: () => void}) {
+  const ideas = generateMealIdeas(fridge,today,language)
+  const saved = recommendSaved(recipes,fridge,today)
+  const available = fridge.some(item => !item.date || item.date >= today)
+  const renderCard = (recipe: Entry, index: number, missing: string[], summary: string) => <li key={recipe.id} className="min-w-0"><button type="button" aria-haspopup="dialog" onClick={() => onRecipe(recipe)} className={`${feedback} flex h-full w-full items-start gap-3 rounded-[20px] border border-line bg-glass p-3 text-left hover:border-brand focus-visible:outline-brand`}>
+    <span className={`${kitchenColors[index % kitchenColors.length]} grid size-24 shrink-0 place-items-center rounded-xl`}><FoodArt image={foodImage(recipe.name,true,recipe.detail,recipe.instructions)} className="size-full" /></span>
+    <span className="min-w-0 flex-1"><span className="block break-words font-medium">{recipe.name}</span><span className="mt-1 block break-words text-sm text-agenda-accent">{summary}</span>{missing.length > 0 && <span className="mt-1 block break-words text-sm text-muted">{tr('Missing:')} {missing.join(', ')}</span>}</span><Icon name="right" size={17} className="shrink-0 text-muted" />
+  </button></li>
+  return <section aria-labelledby="meal-suggestions-title" className={`${card} space-y-3 p-3 sm:p-4`}>
+    <header className="flex flex-wrap items-center justify-between gap-2"><h2 id="meal-suggestions-title" className="text-xl font-medium tracking-tight">{tr("Cook with what you have")}</h2><button type="button" className={textAction} onClick={onBrowse}>{tr("All recipes") + " "}<Icon name="arrow" size={17} /></button></header>
+    {ideas.length > 0 && <><h3 className="text-sm font-medium text-muted">{tr("New ideas from your fridge")}</h3><ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{ideas.map((idea,index)=>renderCard(idea,index,[],idea.detail))}</ul></>}
+    {saved.length > 0 && <><h3 className="text-sm font-medium text-muted">{tr("From your recipes")}</h3><ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{saved.map(({recipe,matched,total,missing},index)=>renderCard(recipe,index,missing,missing.length ? tf('{0}/{1} ingredients',matched,total) : tr('All ingredients found')))}</ul></>}
+    {!ideas.length && !saved.length && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-glass p-3"><p className="text-sm text-muted">{available ? tr("No matching meal ideas yet.") : tr("Add ingredients to your fridge to get meal ideas.")}</p><button type="button" className={textAction} onClick={onFridge}>{tr("Open fridge") + " "}<Icon name="arrow" size={17} /></button></div>}
+    {(ideas.length > 0 || saved.length > 0) && <p className="text-xs text-muted">{tr("Matches ingredient names, not quantities. Check freshness before cooking.")}</p>}
+  </section>
 }
 
 function HomeInsights({ cleaned, chores, bought, shopping, budgetUsed }: { cleaned: number; chores: number; bought: number; shopping: number; budgetUsed: number }) {
@@ -552,9 +573,9 @@ function HomeInsights({ cleaned, chores, bought, shopping, budgetUsed }: { clean
     { label: 'Budget', title: 'Budget used', value: `${budgetUsed}%`, percent: budgetUsed, tone: 'bg-mist/75 text-indigo-ink' },
   ]
   return <section ref={section} aria-labelledby="insights-title" className={`${card} p-3 sm:p-4`}>
-    <h2 id="insights-title" className="text-xl font-medium tracking-tight">Home analytics</h2>
+    <h2 id="insights-title" className="text-xl font-medium tracking-tight">{tr("Home analytics")}</h2>
     <dl className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">{stats.map((stat, index) => <div key={stat.label} style={{ animationDelay: `${index * 90}ms` }} className={`${stat.tone} flex min-w-0 flex-col items-center gap-1 rounded-2xl py-2 text-center sm:py-3 ${entered ? 'motion-safe:animate-bimi-insight' : ''}`}>
-      <dt className="order-2 px-1 text-sm font-medium"><span aria-hidden="true">{stat.label}</span><span className="sr-only">{stat.title}</span></dt>
+      <dt className="order-2 px-1 text-sm font-medium"><span aria-hidden="true">{tr(stat.label)}</span><span className="sr-only">{tr(stat.title)}</span></dt>
       <dd className="relative grid aspect-square w-[min(100%,4.25rem)] min-w-0 place-items-center tabular-nums sm:w-[min(100%,5.5rem)]">
         <svg aria-hidden="true" viewBox="0 0 80 80" className="absolute inset-0 size-full -rotate-90" fill="none" strokeWidth="5">
           <circle cx="40" cy="40" r="34" stroke="currentColor" strokeOpacity=".2" />
@@ -602,19 +623,19 @@ function MoodForm({ entry, date, onSave }: { entry?: MoodEntry; date: string; on
     onSave({ mood: selected, date, note: String(values.get('note') ?? '').trim(), support: values.has('support') })
   }}>
     <fieldset>
-      <legend className="sr-only">Choose your mood</legend>
+      <legend className="sr-only">{tr("Choose your mood")}</legend>
       <div className="grid grid-cols-3 gap-2 sm:gap-3">{moods.map(item => <label key={item.id} className="relative block min-w-0 cursor-pointer">
         <input className="peer sr-only" type="radio" name="mood" value={item.id} checked={selected === item.id} onChange={() => setSelected(item.id)} />
         <span className="grid min-h-20 place-items-center gap-1 rounded-2xl border border-line bg-glass p-1.5 text-center text-sm font-medium peer-checked:bg-lavender peer-checked:ring-2 peer-checked:ring-inset peer-checked:ring-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
-          <MoodFace mood={item.id} className="size-11 sm:size-14" />{item.label}
+          <MoodFace mood={item.id} className="size-11 sm:size-14" />{tr(item.label)}
         </span>
       </label>)}</div>
     </fieldset>
-    <label className="grid gap-1 text-sm font-medium">Note <span className="sr-only">(optional)</span><textarea name="note" rows={2} maxLength={140} defaultValue={entry?.note} className={field} /></label>
-    <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl px-1 text-sm font-medium"><input type="checkbox" name="support" defaultChecked={entry?.support} className="size-5 shrink-0 accent-brand" />I could use some support</label>
+    <label className="grid gap-1 text-sm font-medium">{tr("Note") + " "}<span className="sr-only">{tr("(optional)")}</span><textarea name="note" rows={2} maxLength={140} defaultValue={entry?.note} className={field} /></label>
+    <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl px-1 text-sm font-medium"><input type="checkbox" name="support" defaultChecked={entry?.support} className="size-5 shrink-0 accent-brand" />{tr("I could use some support")}</label>
     <div className="flex flex-wrap justify-end gap-2">
-      {entry && <Action icon="trash" label="Clear today’s mood" onClick={() => onSave()} />}
-      <button type="submit" disabled={!selected} aria-label="Save mood" title="Save mood" className={`${roundControl} bg-graphite text-white hover:bg-[#453764] disabled:cursor-not-allowed disabled:bg-lavender disabled:text-muted`}><Icon name="check" size={24} /></button>
+      {entry && <Action icon="trash" label={tr("Clear today’s mood")} onClick={() => onSave()} />}
+      <button type="submit" disabled={!selected} aria-label={tr("Save mood")} title={tr("Save mood")} className={`${roundControl} bg-graphite text-white hover:bg-[#453764] disabled:cursor-not-allowed disabled:bg-lavender disabled:text-muted`}><Icon name="check" size={24} /></button>
     </div>
   </form>
 }
@@ -628,30 +649,30 @@ function MoodCheckIn({ member, date, values, onSave }: { member: Member; date: s
   const people = [...members].sort((a, b) => Number(b.id === member) - Number(a.id === member))
   return <section aria-labelledby="mood-title" className={`${card} space-y-3 p-3 sm:p-4`}>
     <div className="flex items-center justify-between gap-2">
-      <h2 id="mood-title" className="min-w-0 text-xl font-medium tracking-tight">Mood check-in</h2>
+      <h2 id="mood-title" className="min-w-0 text-xl font-medium tracking-tight">{tr("Mood check-in")}</h2>
     </div>
     <ul className="grid grid-cols-2 gap-2">{people.map(person => {
       const entry = todayMood(person.id)
       const isOwn = person.id === member
-      const mood = moods.find(item => item.id === entry?.mood)?.label ?? (isOwn ? 'Set mood' : 'No mood yet')
-      const label = isOwn ? entry ? 'Edit my mood' : 'Add my mood' : `View ${person.name}’s mood`
+      const mood = moods.find(item => item.id === entry?.mood)?.label ?? (isOwn ? tr("Set mood") : tr("No mood yet"))
+      const label = isOwn ? entry ? tr("Edit my mood") : tr("Add my mood") : tf("View {0}’s mood", tr(person.name))
       return <li key={person.id} className="min-w-0"><button type="button" onClick={() => setOpen(person.id)} aria-haspopup="dialog" aria-label={`${label}: ${mood}${entry?.support ? ', could use support' : ''}`} className={`${feedback} group relative grid w-full min-w-0 justify-items-center gap-1 rounded-2xl border border-sheen bg-glass px-2 py-2.5 text-center hover:bg-lavender`}>
         {isOwn && <Icon name={entry ? 'edit' : 'plus'} size={17} className="absolute top-2 right-2 text-muted" />}
         <span className="relative grid size-13 place-items-center">
           {entry ? <MoodFace key={entry.mood} mood={entry.mood} className="size-13 drop-shadow-[0_2px_3px_#2d25412a] motion-safe:animate-bimi-score motion-safe:transition-transform motion-safe:duration-250 motion-safe:group-hover:-rotate-6" /> : <Avatar id={person.id} className="size-12" />}
           {entry?.support && <span className="absolute -right-1 -bottom-0.5 grid size-6 place-items-center rounded-full border border-sheen bg-blush text-brand"><Icon name="heart" size={15} /></span>}
         </span>
-        <span className="min-w-0 wrap-anywhere text-sm font-medium">{isOwn ? 'You' : person.name}</span>
-        <span className="min-w-0 wrap-anywhere text-sm text-muted">{mood}</span>
+        <span className="min-w-0 wrap-anywhere text-sm font-medium">{isOwn ? tr("You") : tr(person.name)}</span>
+        <span className="min-w-0 wrap-anywhere text-sm text-muted">{tr(mood)}</span>
       </button></li>
     })}</ul>
-    {open === member && <Modal title="How are you feeling today?" close={() => setOpen(null)} sheet><MoodForm key={date} entry={own} date={date} onSave={entry => { onSave(entry); setOpen(null) }} /></Modal>}
+    {open === member && <Modal title={tr("How are you feeling today?")} close={() => setOpen(null)} sheet><MoodForm key={date} entry={own} date={date} onSave={entry => { onSave(entry); setOpen(null) }} /></Modal>}
     {viewedPerson && open !== member && <Modal title={`${viewedPerson.name}’s mood`} close={() => setOpen(null)} sheet>
       {viewed ? <div className="space-y-3 rounded-2xl bg-glass p-3">
-        <div className="flex items-center gap-2"><MoodFace mood={viewed.mood} className="size-14 shrink-0" /><p className="text-lg font-medium">{moods.find(item => item.id === viewed.mood)?.label}</p></div>
-        {viewed.support && <p className="flex items-center gap-2 text-sm font-medium text-brand"><Icon name="heart" size={20} />Could use support</p>}
+        <div className="flex items-center gap-2"><MoodFace mood={viewed.mood} className="size-14 shrink-0" /><p className="text-lg font-medium">{tr(moods.find(item => item.id === viewed.mood)?.label)}</p></div>
+        {viewed.support && <p className="flex items-center gap-2 text-sm font-medium text-brand"><Icon name="heart" size={20} />{tr("Could use support")}</p>}
         {viewed.note && <p className="wrap-anywhere whitespace-pre-wrap text-base text-muted">{viewed.note}</p>}
-      </div> : <p className="text-sm text-muted">No check-in today.</p>}
+      </div> : <p className="text-sm text-muted">{tr("No check-in today.")}</p>}
     </Modal>}
   </section>
 }
@@ -674,9 +695,9 @@ function SpendingTrend({ expenses, now }: { expenses: Entry[]; now: Date }) {
   const dayLabel = (date: Date) => formatDate(date, { month: 'short', day: 'numeric' })
   const range = `${dayLabel(start)} – ${dayLabel(end)}`
   return <section aria-labelledby="spending-title" className={`${card} min-w-0 space-y-3 p-4 sm:p-5`}>
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="spending-title" className="text-xl font-medium tracking-tight">Spending trend</h2><div className="flex rounded-full bg-glass p-0.5" role="group" aria-label="Spending period">{([['week', '7 days'], ['month', 'Month']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={key === period} onClick={() => setPeriod(key)} className={`${feedback} min-h-12 rounded-full px-3 text-sm font-medium ${key === period ? 'bg-lavender text-indigo-ink' : 'text-muted hover:bg-mist'}`}>{label}</button>)}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="spending-title" className="text-xl font-medium tracking-tight">{tr("Spending trend")}</h2><div className="flex rounded-full bg-glass p-0.5" role="group" aria-label={tr("Spending period")}>{([['week', '7 days'], ['month', 'Month']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={key === period} onClick={() => setPeriod(key)} className={`${feedback} min-h-12 rounded-full px-3 text-sm font-medium ${key === period ? 'bg-lavender text-indigo-ink' : 'text-muted hover:bg-mist'}`}>{tr(label)}</button>)}</div></div>
     <p key={`${period}-${total}`} className="origin-left break-words text-3xl font-medium tracking-tight text-indigo-ink tabular-nums motion-safe:animate-bimi-score">{money(total)}</p>
-    <svg role="img" aria-label={`Cumulative spending, ${range}: ${money(total)}`} viewBox="0 0 400 142" className="block w-full text-indigo-ink">
+    <svg role="img" aria-label={tf("Cumulative spending, {0}: {1}", range, money(total))} viewBox="0 0 400 142" className="block w-full text-indigo-ink">
       <defs><linearGradient id={gradient} x1="0%" y1="0%" x2="0%" y2="100%"><stop stopColor="currentColor" stopOpacity=".32" /><stop offset="1" stopColor="currentColor" stopOpacity=".03" /></linearGradient></defs>
       {[19, 74, 129].map(y => <path key={y} d={`M12 ${y}H388`} className="stroke-line" strokeDasharray="4 6" />)}
       <g key={`${period}-${line}`} className="motion-safe:animate-bimi-plot">
@@ -706,13 +727,13 @@ function WeeklyMenu({ start, today, meals, recipes, onWeek, onAdd, onEdit }: {
   return <section aria-labelledby="weekly-menu" className="space-y-3">
     <div className={`${card} flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-5`}>
       <div>
-        <h2 id="weekly-menu" className="sr-only">Weekly menu</h2>
+        <h2 id="weekly-menu" className="sr-only">{tr("Weekly menu")}</h2>
         <p aria-live="polite" className="text-base font-medium">{range}</p>
       </div>
       <div className="flex items-center gap-1">
-        <Action icon="left" label="Previous week" onClick={() => onWeek(-1)} />
-        {!current && <Action icon="reset" label="This week" onClick={() => onWeek(0)} />}
-        <Action icon="right" label="Next week" onClick={() => onWeek(1)} />
+        <Action icon="left" label={tr("Previous week")} onClick={() => onWeek(-1)} />
+        {!current && <Action icon="reset" label={tr("This week")} onClick={() => onWeek(0)} />}
+        <Action icon="right" label={tr("Next week")} onClick={() => onWeek(1)} />
       </div>
     </div>
     <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -724,10 +745,10 @@ function WeeklyMenu({ start, today, meals, recipes, onWeek, onAdd, onEdit }: {
         return <li key={key} style={stagger(index)} className={`${card} ${arrive} flex min-w-0 flex-col gap-2 p-3 sm:min-h-40 ${isToday ? 'ring-1 ring-inset ring-brand' : ''}`}>
           <header className="flex min-h-11 items-center justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="break-words text-lg font-medium tracking-tight">{title}</h3>
+              <h3 className="break-words text-lg font-medium tracking-tight">{tr(title)}</h3>
               <time dateTime={key} aria-current={isToday ? 'date' : undefined} className="block text-sm text-muted">{formatDate(day, { day: 'numeric', month: 'short' })}{isToday ? ' · Today' : ''}</time>
             </div>
-            {items.length > 0 && <Action icon="plus" label={`Add meal for ${title}`} dialog onClick={() => onAdd(key)} />}
+            {items.length > 0 && <Action icon="plus" label={tf("Add meal for {0}", title)} dialog onClick={() => onAdd(key)} />}
           </header>
           {items.length > 0 ? <ul className="space-y-2">{items.map((meal, mealIndex) => {
             const recipe = recipes.find(item => item.id === meal.recipe)
@@ -737,7 +758,7 @@ function WeeklyMenu({ start, today, meals, recipes, onWeek, onAdd, onEdit }: {
                 <span className="min-w-0 flex-1 break-words text-base font-medium">{meal.name}</span><Icon name="right" size={21} className="text-muted" />
               </button>
             </li>
-          })}</ul> : <button type="button" aria-label={`Add meal for ${title}`} title={`Add meal for ${title}`} aria-haspopup="dialog" onClick={() => onAdd(key)} className={`${feedback} flex min-h-16 flex-1 items-center justify-center rounded-2xl border border-dashed border-muted bg-glass px-3 text-brand hover:bg-lavender focus-visible:outline-brand`}><Icon name="plus" size={24} /></button>}
+          })}</ul> : <button type="button" aria-label={tf("Add meal for {0}", title)} title={tf("Add meal for {0}", title)} aria-haspopup="dialog" onClick={() => onAdd(key)} className={`${feedback} flex min-h-16 flex-1 items-center justify-center rounded-2xl border border-dashed border-muted bg-glass px-3 text-brand hover:bg-lavender focus-visible:outline-brand`}><Icon name="plus" size={24} /></button>}
         </li>
       })}
     </ol>
@@ -758,7 +779,7 @@ const levels = [
   { name: 'North Star', min: 800, colors: ['#fff3c4', '#c1a4f0', '#684f99'], shape: 'm56 16 7 31 19-8-9 18 23 5-23 5 9 18-19-8-7 22-7-22-19 8 9-18-23-5 23-5-9-18 19 8Z', detail: 'M56 43v38M38 62h36' },
   { name: 'Home Legend', min: 1000, colors: ['#ffe5a1', '#d48969', '#884862'], shape: 'M29 84V54H21l35-28 35 28h-8v30q-27 10-54 0Z', detail: 'M56 77c-25-15-12-25 0-15 12-10 25 0 0 15ZM49 21l7-6 7 6' },
 ] as const
-const pointsLabel = (value: number) => value.toLocaleString('en-GB')
+const pointsLabel = (value: number) => value.toLocaleString(locale())
 
 function LevelArt({ level, className }: { level: typeof levels[number]; className: string }) {
   const gradient = useId()
@@ -812,46 +833,46 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
   }))
   const total = tracks.reduce((sum, track) => sum + track.badges.length, 0)
   const unlocked = tracks.reduce((sum, track) => sum + track.badges.filter(item => item.earned).length, 0)
-  const badgeProgress = (value: number, target: number, unit: string) => `${pointsLabel(value)}/${pointsLabel(target)} ${target === 1 && unit === 'chores' ? 'chore' : unit}`
+  const badgeProgress = (value: number, target: number, unit: string) => `${pointsLabel(value)}/${pointsLabel(target)} ${tr(target === 1 && unit === 'chores' ? 'chore' : unit)}`
   return <div className="min-w-0 space-y-3 sm:space-y-5">
     <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:gap-3">
-      <h1 className={pageHeading}>Points</h1>
-      <div role="group" aria-label="Active profile" className={`${liquid} grid min-w-0 grid-cols-2 gap-1 rounded-card p-1 sm:flex sm:rounded-full`}>
-        {members.map(person => <button key={person.id} type="button" aria-pressed={member === person.id} onClick={() => onProfile(person.id)} className={`${control} flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium ${person.id === member ? 'bg-lavender text-brand' : 'hover:bg-glass'}`}><span className="hidden sm:inline-flex"><Avatar id={person.id} className="size-7" /></span><span className="min-w-0 wrap-anywhere">{person.name}</span></button>)}
+      <h1 className={pageHeading}>{tr("Points")}</h1>
+      <div role="group" aria-label={tr("Active profile")} className={`${liquid} grid min-w-0 grid-cols-2 gap-1 rounded-card p-1 sm:flex sm:rounded-full`}>
+        {members.map(person => <button key={person.id} type="button" aria-pressed={member === person.id} onClick={() => onProfile(person.id)} className={`${control} flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium ${person.id === member ? 'bg-lavender text-brand' : 'hover:bg-glass'}`}><span className="hidden sm:inline-flex"><Avatar id={person.id} className="size-7" /></span><span className="min-w-0 wrap-anywhere">{tr(person.name)}</span></button>)}
       </div>
     </header>
     <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] md:gap-4">
-      <section aria-label="Points and level" className={`${liquid} min-w-0 space-y-2 rounded-hero bg-linear-to-br from-peach/75 via-blush/60 to-lavender/75 p-3 motion-safe:animate-bimi-enter md:col-start-1 md:row-start-1 md:flex md:flex-col md:justify-between md:self-stretch md:space-y-4 md:p-5`}>
+      <section aria-label={tr("Points and level")} className={`${liquid} min-w-0 space-y-2 rounded-hero bg-linear-to-br from-peach/75 via-blush/60 to-lavender/75 p-3 motion-safe:animate-bimi-enter md:col-start-1 md:row-start-1 md:flex md:flex-col md:justify-between md:self-stretch md:space-y-4 md:p-5`}>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,84px)] items-center gap-2 px-1 md:grid-cols-[minmax(0,1fr)_minmax(0,.9fr)] md:rounded-card md:bg-glass md:p-3">
           <div className="min-w-0" aria-live="polite" aria-atomic="true">
-            <p className="text-sm font-medium text-brand">Level {level + 1} · {current.name}</p>
-            <p key={`${member}-${score}`} className="mt-2 origin-left wrap-anywhere text-[clamp(2rem,7vw,3.5rem)] leading-none font-semibold tracking-[-.06em] tabular-nums motion-safe:animate-bimi-score">{pointsLabel(score)} <span className="text-sm font-medium tracking-normal text-muted"><span aria-hidden="true">pts</span><span className="sr-only">points</span></span></p>
+            <p className="text-sm font-medium text-brand">{tr("Level") + " "}{level + 1} · {tr(current.name)}</p>
+            <p key={`${member}-${score}`} className="mt-2 origin-left wrap-anywhere text-[clamp(2rem,7vw,3.5rem)] leading-none font-semibold tracking-[-.06em] tabular-nums motion-safe:animate-bimi-score">{pointsLabel(score)} <span className="text-sm font-medium tracking-normal text-muted"><span aria-hidden="true">{tr("pts")}</span><span className="sr-only">{tr("points")}</span></span></p>
           </div>
           <LevelArt key={`${member}-${level}`} level={current} className="mx-auto w-full max-w-48 motion-safe:animate-bimi-spark" />
         </div>
         <div className="space-y-2 px-1">
           <div className="flex flex-wrap items-center justify-between gap-x-2">
-            <p className="text-sm font-medium text-ink">{next ? `${pointsLabel(next.min - score)} pts to ${next.name}` : 'Max level'}</p>
-            <button type="button" aria-haspopup="dialog" onClick={() => setOpen('levels')} className={textAction}>Levels<Icon name="right" size={18} /></button>
+            <p className="text-sm font-medium text-ink">{next ? tf("{0} pts to {1}", pointsLabel(next.min - score), tr(next.name)) : tr("Max level")}</p>
+            <button type="button" aria-haspopup="dialog" onClick={() => setOpen('levels')} className={textAction}>{tr("Levels")}<Icon name="right" size={18} /></button>
           </div>
-          <div role="progressbar" aria-label="Level progress" aria-valuenow={Math.round(percent)} className="h-2.5 overflow-hidden rounded-full bg-glass ring-1 ring-line">
+          <div role="progressbar" aria-label={tr("Level progress")} aria-valuenow={Math.round(percent)} className="h-2.5 overflow-hidden rounded-full bg-glass ring-1 ring-line">
             <div className="h-full rounded-full bg-brand motion-safe:transition-[width] motion-safe:duration-500 motion-safe:ease-touch" style={{ width: `${percent}%` }} />
           </div>
         </div>
       </section>
       <section aria-labelledby="points-chores" className={`${card} min-w-0 p-3 md:col-span-2 md:col-start-1 md:row-start-2 md:p-4`}>
-        <div className="flex items-center justify-between gap-2"><h2 id="points-chores" className="text-xl font-medium tracking-tight">Chores</h2><Action icon="plus" label="Add chore" tone="strong" dialog onClick={onAdd} /></div>
-        {tasks.length > 0 && <label className="relative mt-3 mb-2 block sm:max-w-md"><span className="sr-only">Search chores</span><Icon name="search" size={19} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" /><input type="search" value={taskQuery} onChange={e => setTaskQuery(e.target.value)} placeholder="Search chores" className="min-h-11 w-full rounded-full border border-line bg-canvas pr-3 pl-10 text-base placeholder:text-muted" /></label>}
-        {tasks.length ? filteredTasks.length ? <ul aria-label="Point-earning chores" className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{filteredTasks.map((task, index) => <li key={task.id} style={stagger(index)} className={`${arrive} flex min-w-0 items-center gap-2 rounded-xl border border-line p-1.5`}>
-          <button type="button" onClick={() => onDetails(task)} aria-haspopup="dialog" aria-label={`Details for ${task.name}, ${pointsLabel(task.amount ?? 0)} points`} className={`${feedback} flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 text-left hover:bg-lavender`}><span className="min-w-0"><span className="block wrap-anywhere font-medium">{task.name}</span><span className="wrap-anywhere text-sm text-muted">+{pointsLabel(task.amount ?? 0)} pts</span></span><Icon name="right" size={20} className="text-muted" /></button>
-          <span className="max-md:[&_button]:bg-lavender max-md:[&_button]:text-brand"><Action icon="stamp" label={`Log ${task.name} for ${task.amount ?? 0} points`} tone="strong" onClick={() => onEarn(task)} /></span>
-        </li>)}</ul> : <p role="status" className="py-4 text-sm text-muted">No matching chores. <button type="button" className={textAction} onClick={() => setTaskQuery('')}>Clear search</button></p> : <EmptyState icon="broom" title={copy.points.empty} action="Use template" onAction={onTemplate} />}
+        <div className="flex items-center justify-between gap-2"><h2 id="points-chores" className="text-xl font-medium tracking-tight">{tr("Chores")}</h2><Action icon="plus" label={tr("Add chore")} tone="strong" dialog onClick={onAdd} /></div>
+        {tasks.length > 0 && <label className="relative mt-3 mb-2 block sm:max-w-md"><span className="sr-only">{tr("Search chores")}</span><Icon name="search" size={19} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" /><input type="search" value={taskQuery} onChange={e => setTaskQuery(e.target.value)} placeholder={tr("Search chores")} className="min-h-11 w-full rounded-full border border-line bg-canvas pr-3 pl-10 text-base placeholder:text-muted" /></label>}
+        {tasks.length ? filteredTasks.length ? <ul aria-label={tr("Point-earning chores")} className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{filteredTasks.map((task, index) => <li key={task.id} style={stagger(index)} className={`${arrive} flex min-w-0 items-center gap-2 rounded-xl border border-line p-1.5`}>
+          <button type="button" onClick={() => onDetails(task)} aria-haspopup="dialog" aria-label={tf("Details for {0}, {1} points", task.name, pointsLabel(task.amount ?? 0))} className={`${feedback} flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 text-left hover:bg-lavender`}><span className="min-w-0"><span className="block wrap-anywhere font-medium">{task.name}</span><span className="wrap-anywhere text-sm text-muted">+{pointsLabel(task.amount ?? 0)}{" " + tr("pts")}</span></span><Icon name="right" size={20} className="text-muted" /></button>
+          <span className="max-md:[&_button]:bg-lavender max-md:[&_button]:text-brand"><Action icon="stamp" label={tf("Log {0} for {1} points", task.name, task.amount ?? 0)} tone="strong" onClick={() => onEarn(task)} /></span>
+        </li>)}</ul> : <p role="status" className="py-4 text-sm text-muted">{tr("No matching chores.") + " "}<button type="button" className={textAction} onClick={() => setTaskQuery('')}>{tr("Clear search")}</button></p> : <EmptyState icon="broom" title={tr(copy.points.empty)} action={tr("Use template")} onAction={onTemplate} />}
       </section>
-      <section aria-label="Achievements" className={`${card} min-w-0 p-2 motion-safe:animate-bimi-enter md:col-start-2 md:row-start-1 md:p-5`}>
-        <button type="button" aria-haspopup="dialog" onClick={() => setOpen('achievements')} className={`${feedback} flex min-h-12 w-full items-center gap-2 rounded-xl px-2 text-left hover:bg-glass md:hidden`}><span className="min-w-0 flex-1 wrap-anywhere font-medium">Achievements</span><span className="text-sm text-muted">{unlocked}/{total}</span><Icon name="right" size={22} /></button>
+      <section aria-label={tr("Achievements")} className={`${card} min-w-0 p-2 motion-safe:animate-bimi-enter md:col-start-2 md:row-start-1 md:p-5`}>
+        <button type="button" aria-haspopup="dialog" onClick={() => setOpen('achievements')} className={`${feedback} flex min-h-12 w-full items-center gap-2 rounded-xl px-2 text-left hover:bg-glass md:hidden`}><span className="min-w-0 flex-1 wrap-anywhere font-medium">{tr("Achievements")}</span><span className="text-sm text-muted">{unlocked}/{total}</span><Icon name="right" size={22} /></button>
         <div className="hidden flex-wrap items-baseline justify-between gap-x-2 gap-y-1 md:flex">
-          <h2 id="achievements-heading" className="min-w-0 wrap-anywhere text-xl font-medium tracking-tight">Achievements</h2>
-          <button type="button" aria-label={`View all achievements, ${unlocked} of ${total} unlocked`} aria-haspopup="dialog" onClick={() => setOpen('achievements')} className={`${control} inline-flex items-center gap-1 rounded-full px-2 text-sm text-muted hover:bg-glass`}>{unlocked}/{total}<Icon name="right" size={18} /></button>
+          <h2 id="achievements-heading" className="min-w-0 wrap-anywhere text-xl font-medium tracking-tight">{tr("Achievements")}</h2>
+          <button type="button" aria-label={tf("View all achievements, {0} of {1} unlocked", unlocked, total)} aria-haspopup="dialog" onClick={() => setOpen('achievements')} className={`${control} inline-flex items-center gap-1 rounded-full px-2 text-sm text-muted hover:bg-glass`}>{unlocked}/{total}<Icon name="right" size={18} /></button>
         </div>
         <ul className="mt-3 hidden grid-cols-2 gap-3 md:grid">
           {tracks.map(track => {
@@ -860,36 +881,36 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
               <div className={`grid place-items-center rounded-xl ${track.tone}`}>
                 <AchievementArt key={`${member}-${item.target}-${item.earned}`} title={item.title} earned={item.earned} className="w-full max-w-17 motion-safe:animate-bimi-spark" />
               </div>
-              <h3 className="mt-2 wrap-anywhere text-base font-medium">{item.title}</h3>
-              <p className="mt-0.5 text-sm text-muted">{item.earned ? 'Unlocked' : badgeProgress(track.value, item.target, track.unit)}</p>
+              <h3 className="mt-2 wrap-anywhere text-base font-medium">{tr(item.title)}</h3>
+              <p className="mt-0.5 text-sm text-muted">{item.earned ? tr("Unlocked") : badgeProgress(track.value, item.target, track.unit)}</p>
             </li>
           })}
         </ul>
       </section>
-      <section aria-label="Points history" className={`${card} min-w-0 p-2 md:col-span-2 md:col-start-1 md:row-start-3 md:p-4`}>
-        <button type="button" aria-expanded={historyOpen} aria-controls="points-history" onClick={() => setHistoryOpen(value => !value)} className={`${feedback} flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-2 text-left font-medium hover:bg-glass md:hidden`}>Points history<Icon name="down" size={22} className={historyOpen ? 'rotate-180' : ''} /></button>
+      <section aria-label={tr("Points history")} className={`${card} min-w-0 p-2 md:col-span-2 md:col-start-1 md:row-start-3 md:p-4`}>
+        <button type="button" aria-expanded={historyOpen} aria-controls="points-history" onClick={() => setHistoryOpen(value => !value)} className={`${feedback} flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-2 text-left font-medium hover:bg-glass md:hidden`}>{tr("Points history")}<Icon name="down" size={22} className={historyOpen ? 'rotate-180' : ''} /></button>
         <div id="points-history" className={`${historyOpen ? 'block' : 'hidden'} md:block`}>
-        <div className="flex items-center justify-end gap-2 md:min-h-14 md:justify-between"><h2 id="history-heading" className="hidden min-w-0 wrap-anywhere text-xl font-medium tracking-tight md:block">Points history</h2>{history.length > 0 && <Action icon="reset" label="Reset household points" dialog onClick={onReset} />}</div>
+        <div className="flex items-center justify-end gap-2 md:min-h-14 md:justify-between"><h2 id="history-heading" className="hidden min-w-0 wrap-anywhere text-xl font-medium tracking-tight md:block">{tr("Points history")}</h2>{history.length > 0 && <Action icon="reset" label={tr("Reset household points")} dialog onClick={onReset} />}</div>
         {logs.length ? <ul className="divide-y divide-line">{logs.map(item => <li key={item.id} className={`${arrive} flex min-w-0 items-center gap-2 py-1.5`}>
-          <div className="min-w-0 flex-1"><p className="wrap-anywhere font-medium">{item.name}</p><p className="wrap-anywhere text-sm text-muted">{item.date && <><time dateTime={item.date}>{formatDate(fromKey(item.date), { day: 'numeric', month: 'short' })}</time> · </>}<span className="font-medium text-brand">+{pointsLabel(item.amount ?? 0)} pts</span></p></div>
-          <Action icon="undo" label={`Remove points for ${item.name}`} onClick={() => onRemove(item.id)} />
-        </li>)}</ul> : <p className="py-2 text-sm text-muted">No points earned yet.</p>}
+          <div className="min-w-0 flex-1"><p className="wrap-anywhere font-medium">{item.name}</p><p className="wrap-anywhere text-sm text-muted">{item.date && <><time dateTime={item.date}>{formatDate(fromKey(item.date), { day: 'numeric', month: 'short' })}</time> · </>}<span className="font-medium text-brand">+{pointsLabel(item.amount ?? 0)}{" " + tr("pts")}</span></p></div>
+          <Action icon="undo" label={tf("Remove points for {0}", item.name)} onClick={() => onRemove(item.id)} />
+        </li>)}</ul> : <p className="py-2 text-sm text-muted">{tr("No points earned yet.")}</p>}
         </div>
       </section>
     </div>
-    {open === 'levels' && <Modal title="Levels" close={() => setOpen(null)} sheet>
+    {open === 'levels' && <Modal title={tr("Levels")} close={() => setOpen(null)} sheet>
       <ol className="space-y-1">
         {levels.map((item, i) => <li key={item.min} aria-current={i === level ? 'step' : undefined} className={`grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl p-2 text-sm ${i === level ? 'bg-lavender text-brand' : 'bg-glass'}`}>
-          <LevelArt level={item} className={`size-12 ${i > level ? "grayscale opacity-60" : ""}`} /><span className="min-w-0 wrap-anywhere font-medium">{item.name}</span><span className="tabular-nums">{pointsLabel(item.min)} pts</span>
+          <LevelArt level={item} className={`size-12 ${i > level ? "grayscale opacity-60" : ""}`} /><span className="min-w-0 wrap-anywhere font-medium">{item.name}</span><span className="tabular-nums">{pointsLabel(item.min)}{" " + tr("pts")}</span>
         </li>)}
       </ol>
     </Modal>}
-    {open === 'achievements' && <Modal title={`Achievements · ${unlocked}/${total}`} close={() => setOpen(null)} sheet>
-      {tracks.map(track => <section key={track.id} aria-label={track.title} className="space-y-2">
-        <h3 className="font-medium">{track.title}</h3>
+    {open === 'achievements' && <Modal title={tf("Achievements · {0}/{1}", unlocked, total)} close={() => setOpen(null)} sheet>
+      {tracks.map(track => <section key={track.id} aria-label={tr(track.title)} className="space-y-2">
+        <h3 className="font-medium">{tr(track.title)}</h3>
         <ul className="grid gap-2 sm:grid-cols-2">{track.badges.map(item => <li key={item.target} className="flex min-w-0 items-center gap-2 rounded-xl bg-glass p-2">
           <AchievementArt title={item.title} earned={item.earned} className={`size-11 shrink-0 rounded-xl ${item.earned ? track.tone : 'bg-panel grayscale'}`} />
-          <div className="min-w-0 flex-1"><p className="wrap-anywhere text-sm font-medium">{item.title}</p><p className="wrap-anywhere text-sm text-muted">{item.earned ? `Unlocked · ${pointsLabel(item.target)} ${item.target === 1 ? 'chore' : track.unit}` : badgeProgress(track.value, item.target, track.unit)}</p></div>
+          <div className="min-w-0 flex-1"><p className="wrap-anywhere text-sm font-medium">{tr(item.title)}</p><p className="wrap-anywhere text-sm text-muted">{item.earned ? tf("Unlocked · {0} {1}", pointsLabel(item.target), tr(item.target === 1 ? 'chore' : track.unit)) : badgeProgress(track.value, item.target, track.unit)}</p></div>
         </li>)}</ul>
       </section>)}
     </Modal>}
@@ -897,6 +918,10 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
 }
 
 function App() {
+  const [language, updateLanguage] = useState<Language>(readLanguage)
+  const chooseLanguage = (value: Language) => { setLanguage(value); updateLanguage(value) }
+  const [storeSending, setStoreSending] = useState(false)
+  const [storeNotice, setStoreNotice] = useState('')
   const [tab, setTab] = useState(getTab)
   const [entryOpen, setEntryOpen] = useState(isEntryRoute)
   const [initialCache] = useState(() => readSnapshot<Snapshot>())
@@ -931,7 +956,8 @@ function App() {
     const tick = window.setInterval(() => setNow(new Date()), 30000)
     return () => { window.removeEventListener('hashchange', change); window.clearInterval(tick) }
   }, [])
-  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.documentElement.lang = 'en'; localStorage.setItem('bimi-theme', dark ? 'dark' : 'light') }, [dark])
+  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light';  localStorage.setItem('bimi-theme', dark ? 'dark' : 'light') }, [dark])
+  useEffect(() => { document.documentElement.lang = language }, [language])
   const name = members.find(item => item.id === member)!
   const date = keyDate(now)
   const plantsDue = plants.filter(plant => plantSchedule(plant, now, watered).due).length
@@ -1082,19 +1108,29 @@ function App() {
     setNotice(needed.length ? '' : 'No new ingredients to add.')
   }
   const form = (list: List | 'chores', existing?: Entry | null) => <form key={`${list}-${existing?.id ?? (list === 'calendar' ? selected : 'new')}`} onSubmit={e => save(e, list, existing)} className="grid gap-4">
-    {list === 'recipes' ? <RecipeFields existing={existing} /> : list === 'fridge' || list === 'shopping' ? <FoodNameInput label={copy[list].label} initialName={existing?.name} /> : <label className="grid gap-1 text-sm font-medium">{copy[list].label}<input className={field} name="name" required maxLength={120} defaultValue={existing?.name} data-initial-focus={list === 'chores' ? undefined : ''} /></label>}
-    {(list === 'finance' || list === 'points') && <label className="grid gap-1 text-sm font-bold">{list === 'finance' ? 'Amount (₴)' : 'Points'}<input className={field} type="number" name="amount" min={list === 'finance' ? '0.01' : '1'} step={list === 'finance' ? '0.01' : '1'} max="1000000" required defaultValue={existing?.amount} /></label>}
-    {list === 'points' && <label className="grid gap-1 text-sm font-medium">Notes (optional)<textarea className={field} name="instructions" rows={3} maxLength={500} defaultValue={existing?.instructions} /></label>}
-    {(['calendar', 'menu', 'fridge', 'finance'] as string[]).includes(list) && <label className="grid gap-1 text-sm font-bold">{list === 'fridge' ? 'Use by' : 'Date'}<input className={field} type="date" name="date" required={list !== 'fridge'} defaultValue={existing?.date || (list === 'calendar' ? selected : list === 'menu' ? mealDate : list === 'fridge' ? '' : date)} /></label>}
-    {list === 'calendar' && <label className="grid gap-1 text-sm font-medium">Time<input className={field} type="time" name="time" defaultValue={existing?.time} /></label>}
-    {(list === 'calendar' || list === 'finance') && <label className="grid gap-1 text-sm font-bold">{list === 'calendar' ? 'Duty' : 'Paid by'}<select className={field} name="member" defaultValue={existing?.member ?? (list === 'calendar' ? '' : member)}>{list === 'calendar' && <option value="">No duty assigned</option>}{members.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-    {list === 'menu' && <label className="grid gap-1 text-sm font-bold">Recipe<select className={field} name="recipe" defaultValue={existing?.recipe ?? ''}><option value="">No linked recipe</option>{data.recipes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+    {list === 'recipes' ? <RecipeFields existing={existing} /> : list === 'fridge' || list === 'shopping' ? <FoodNameInput label={tr(copy[list].label)} initialName={existing?.name} /> : <label className="grid gap-1 text-sm font-medium">{tr(copy[list].label)}<input className={field} name="name" required maxLength={120} defaultValue={existing?.name} data-initial-focus={list === 'chores' ? undefined : ''} /></label>}
+    {(list === 'finance' || list === 'points') && <label className="grid gap-1 text-sm font-bold">{list === 'finance' ? tr("Amount (₴)") : tr("Points")}<input className={field} type="number" name="amount" min={list === 'finance' ? '0.01' : '1'} step={list === 'finance' ? '0.01' : '1'} max="1000000" required defaultValue={existing?.amount} /></label>}
+    {list === 'points' && <label className="grid gap-1 text-sm font-medium">{tr("Notes (optional)")}<textarea className={field} name="instructions" rows={3} maxLength={500} defaultValue={existing?.instructions} /></label>}
+    {(['calendar', 'menu', 'fridge', 'finance'] as string[]).includes(list) && <label className="grid gap-1 text-sm font-bold">{list === 'fridge' ? tr("Use by") : tr("Date")}<input className={field} type="date" name="date" required={list !== 'fridge'} defaultValue={existing?.date || (list === 'calendar' ? selected : list === 'menu' ? mealDate : list === 'fridge' ? '' : date)} /></label>}
+    {list === 'calendar' && <label className="grid gap-1 text-sm font-medium">{tr("Time")}<input className={field} type="time" name="time" defaultValue={existing?.time} /></label>}
+    {(list === 'calendar' || list === 'finance') && <label className="grid gap-1 text-sm font-bold">{list === 'calendar' ? tr("Duty") : tr("Paid by")}<select className={field} name="member" defaultValue={existing?.member ?? (list === 'calendar' ? '' : member)}>{list === 'calendar' && <option value="">{tr("No duty assigned")}</option>}{members.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+    {list === 'menu' && <label className="grid gap-1 text-sm font-bold">{tr("Recipe")}<select className={field} name="recipe" defaultValue={existing?.recipe ?? ''}><option value="">{tr("No linked recipe")}</option>{data.recipes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
     <div className="flex flex-wrap justify-between gap-2">
-      {existing && <Action icon="trash" label={`Delete: ${existing.name}`} onClick={() => { remove(list, existing.id); closeEvent() }} />}
-      {list === 'menu' && data.recipes.filter(item => item.id === existing?.recipe).map(recipe => <Action key={recipe.id} icon="recipes" label={`View recipe: ${recipe.name}`} dialog onClick={() => { closeEvent(); setViewRecipe(recipe) }} />)}
-      <div className="ml-auto"><Action type="submit" tone="strong" icon={existing ? 'check' : 'plus'} label={existing ? 'Save' : copy[list].add} /></div>
+      {existing && <Action icon="trash" label={tf("Delete: {0}", existing.name)} onClick={() => { remove(list, existing.id); closeEvent() }} />}
+      {list === 'menu' && data.recipes.filter(item => item.id === existing?.recipe).map(recipe => <Action key={recipe.id} icon="recipes" label={tf("View recipe: {0}", recipe.name)} dialog onClick={() => { closeEvent(); setViewRecipe(recipe) }} />)}
+      <div className="ml-auto"><Action type="submit" tone="strong" icon={existing ? 'check' : 'plus'} label={existing ? tr("Save") : tr(copy[list].add)} /></div>
     </div>
   </form>
+  const notifyStore = async () => {
+    if (storeSending || !ready.current) return
+    setStoreSending(true); setStoreNotice('')
+    try {
+      await request('/store-alert/' + member, 'POST')
+      setStoreNotice('Telegram notification sent.')
+    } catch (error) {
+      setStoreNotice(error instanceof Error ? error.message : 'Could not send the Telegram notification.')
+    } finally { setStoreSending(false) }
+  }
   const kitchen = (list: KitchenTab) => {
     const grouped = isFoodTab(list)
     const items = list === 'recipes'
@@ -1110,24 +1146,26 @@ function App() {
     }
     return <section>
       <div className="mb-3 flex items-center justify-between gap-2 sm:mb-5">
-        <h1 className={pageHeading}>{grouped ? 'Food' : moduleById(list).title}</h1>
+        <h1 className={pageHeading}>{grouped ? tr("Food") : tr(moduleById(list).title)}</h1>
         <div className="flex shrink-0 items-center gap-1">
-          {list === 'recipes' && data.recipes.length > 0 && <Action icon="shuffle" label="Surprise me" dialog onClick={randomRecipe} />}
-          {list === 'menu' && weekMeals.some(meal => data.recipes.some(recipe => recipe.id === meal.recipe && recipe.detail)) && <Action icon="shopping" label="Add this week’s ingredients to shopping" onClick={generateShopping} />}
-          <Action icon="plus" label={copy[list].add} tone="strong" dialog onClick={() => openEditor(list)} />
+          {list === 'shopping' && <button type="button" className={roundLink} aria-label={tr('I’m at the store')} title={tr('I’m at the store')} disabled={storeSending || !ready.current} aria-busy={storeSending} onClick={notifyStore}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-6"><path d="m3 10 18-7-5 18-5-8-8-3Zm8 3 10-10"/></svg></button>}
+          {list === 'recipes' && data.recipes.length > 0 && <Action icon="shuffle" label={tr("Surprise me")} dialog onClick={randomRecipe} />}
+          {list === 'menu' && weekMeals.some(meal => data.recipes.some(recipe => recipe.id === meal.recipe && recipe.detail)) && <Action icon="shopping" label={tr("Add this week’s ingredients to shopping")} onClick={generateShopping} />}
+          <Action icon="plus" label={tr(copy[list].add)} tone="strong" dialog onClick={() => openEditor(list)} />
         </div>
       </div>
-      {grouped && <nav aria-label="Food sections" className="mb-4 flex flex-wrap gap-1.5 sm:mb-6">
-        {foodTabs.map(id => <a key={id} href={href(id)} aria-current={list === id ? 'page' : undefined} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go(id) }} className={`${feedback} inline-flex min-h-12 items-center gap-1.5 rounded-full px-3 text-sm font-medium ${list === id ? 'bg-graphite text-white focus-visible:outline-brand' : `${liquid} hover:bg-agenda`}`}>{id === 'fridge' && <Icon name="fridge" size={17} />}{moduleById(id).title}</a>)}
+      {grouped && <nav aria-label={tr("Food sections")} className="mb-4 flex flex-wrap gap-1.5 sm:mb-6">
+        {foodTabs.map(id => <a key={id} href={href(id)} aria-current={list === id ? 'page' : undefined} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go(id) }} className={`${feedback} inline-flex min-h-12 items-center gap-1.5 rounded-full px-3 text-sm font-medium ${list === id ? 'bg-graphite text-white focus-visible:outline-brand' : `${liquid} hover:bg-agenda`}`}>{id === 'fridge' && <Icon name="fridge" size={17} />}{tr(moduleById(id).title)}</a>)}
       </nav>}
-      <section aria-label={moduleById(list).title} className="space-y-3">
-        {list === 'recipes' && <label className="relative block sm:max-w-sm"><span className="sr-only">Search recipes</span><Icon name="search" size={19} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" /><input type="search" value={recipeQuery} onChange={e => setRecipeQuery(e.target.value)} placeholder="Search recipes" className="min-h-11 w-full rounded-full border border-line bg-canvas pr-3 pl-10 text-base placeholder:text-muted" /></label>}
-        {list === 'shopping' && <div className="flex flex-wrap gap-1.5" role="group" aria-label="Shopping filter">{([['all', 'All'], ['open', 'To buy'], ['done', 'Bought']] as const).map(([id, label]) => <button key={id} type="button" className={`${kitchenChip} ${filter === id ? 'border-transparent bg-lavender text-brand' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>}
-        {notice && <p className="rounded-xl bg-lime-glass p-3 text-sm font-semibold" role="status">{notice}</p>}
+      <section aria-label={tr(moduleById(list).title)} className="space-y-3">
+        {list === 'recipes' && <label className="relative block sm:max-w-sm"><span className="sr-only">{tr("Search recipes")}</span><Icon name="search" size={19} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" /><input type="search" value={recipeQuery} onChange={e => setRecipeQuery(e.target.value)} placeholder={tr("Search recipes")} className="min-h-11 w-full rounded-full border border-line bg-canvas pr-3 pl-10 text-base placeholder:text-muted" /></label>}
+        {list === 'shopping' && <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("Shopping filter")}>{([['all', 'All'], ['open', 'To buy'], ['done', 'Bought']] as const).map(([id, label]) => <button key={id} type="button" className={`${kitchenChip} ${filter === id ? 'border-transparent bg-lavender text-brand' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{tr(label)}</button>)}</div>}
+        {list === 'shopping' && storeNotice && <p role="status" className="rounded-xl bg-glass p-2 text-sm text-muted">{tr(storeNotice)}</p>}
+        {notice && <p className="rounded-xl bg-lime-glass p-3 text-sm font-semibold" role="status">{tr(notice)}</p>}
         {list === 'fridge' ? <FridgeShelves items={items} onEdit={edit} /> : list === 'menu' ? <WeeklyMenu start={menuWeek} today={date} meals={weekMeals} recipes={data.recipes} onWeek={offset => { setMenuWeekKey(offset === 0 ? null : keyDate(shiftDay(menuWeek, offset * 7))); setNotice('') }} onAdd={day => openEditor('menu', null, day)} onEdit={edit} /> : !items.length ? <div key={`empty-${list}-${filter}`} className={`${kitchenIntro[list].tone} ${arrive} flex items-center gap-3 rounded-card p-3 text-[#262323] sm:p-4`}>
           <FoodArt image={kitchenIntro[list].image} className="size-20 shrink-0 sm:size-24" />
-          <p className="min-w-0 flex-1 break-words text-base font-medium">{resetFilter ? 'No matches' : copy[list].empty}</p>
-          {resetFilter && <Action icon="close" label="Reset filter" onClick={resetFilter} />}
+          <p className="min-w-0 flex-1 break-words text-base font-medium">{resetFilter ? tr("No matches") : tr(copy[list].empty)}</p>
+          {resetFilter && <Action icon="close" label={tr("Reset filter")} onClick={resetFilter} />}
         </div> : list === 'recipes' ? <ul className="grid grid-cols-2 gap-3 sm:gap-5">
           {items.map((item, index) => <li key={item.id} style={stagger(index)} className={`${arrive} min-w-0`}>
             <button type="button" onClick={() => setViewRecipe(item)} aria-haspopup="dialog" className={`${feedback} group block w-full rounded-[20px] text-left`}>
@@ -1140,16 +1178,16 @@ function App() {
             const tone = kitchenColors[(index + 3) % kitchenColors.length]
             return <li key={item.id} style={stagger(index)} className={`${tone} ${arrive} flex min-w-0 items-center gap-2 rounded-[20px] p-2 text-[#27212b] sm:gap-3 sm:p-3`}>
               <div className="grid h-[68px] w-16 shrink-0 place-items-center rounded-2xl bg-white/45 sm:h-[82px] sm:w-[100px]"><FoodArt image={foodImage(item.name)} className="size-full" /></div>
-              <div className="min-w-0 flex-1 [&_label_span:first-of-type]:border-[#62516c] [&_label_span:last-child]:text-[#332639]"><CheckRow item={item} onToggle={() => toggle('shopping', item.id)} /></div><span className="[&_button]:text-[#382a45] [&_button:hover]:bg-white/65"><Action icon="trash" label={`Delete: ${item.name}`} onClick={() => remove(list, item.id)} /></span>
+              <div className="min-w-0 flex-1 [&_label_span:first-of-type]:border-[#62516c] [&_label_span:last-child]:text-[#332639]"><CheckRow item={item} onToggle={() => toggle('shopping', item.id)} /></div><span className="[&_button]:text-[#382a45] [&_button:hover]:bg-white/65"><Action icon="trash" label={tf("Delete: {0}", item.name)} onClick={() => remove(list, item.id)} /></span>
             </li>
           })}
         </ul>}
         {list === 'shopping' && data.shopping.length > 0 && <div className="flex justify-end border-t border-line pt-3">
-          <button type="button" aria-haspopup="dialog" aria-label="Clear all shopping items" title="Clear all shopping items" onClick={() => setConfirmList('shopping')} className={`${roundControl} border ${dark ? 'border-rose-400/35 bg-rose-950 text-rose-100 hover:bg-rose-900' : 'border-rose-200 bg-rose-50 text-rose-900 hover:bg-rose-100'}`}>
+          <button type="button" aria-haspopup="dialog" aria-label={tr("Clear all shopping items")} title={tr("Clear all shopping items")} onClick={() => setConfirmList('shopping')} className={`${roundControl} border ${dark ? 'border-rose-400/35 bg-rose-950 text-rose-100 hover:bg-rose-900' : 'border-rose-200 bg-rose-50 text-rose-900 hover:bg-rose-100'}`}>
             <Icon name="trash" size={24} />
           </button>
         </div>}
-        {list === 'menu' && data.menu.length > 0 && <div className="flex justify-end"><Action icon="trash" label="Clear all planned meals" dialog onClick={() => setConfirmList('menu')} /></div>}
+        {list === 'menu' && data.menu.length > 0 && <div className="flex justify-end"><Action icon="trash" label={tr("Clear all planned meals")} dialog onClick={() => setConfirmList('menu')} /></div>}
       </section>
     </section>
   }
@@ -1157,59 +1195,60 @@ function App() {
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">{([
       { label: 'Spent', value: total, icon: 'wallet' },
       { label: 'Monthly limit', value: data.limit, icon: 'settings' },
-      { label: total > data.limit ? 'Over budget' : 'Remaining', value: Math.abs(data.limit - total), icon: 'chart' },
-    ] as const).map((stat, index) => <div key={stat.label} className={`${card} min-w-0 p-3 sm:p-4 ${index === 2 ? 'col-span-2 sm:col-span-1' : ''}`}><span className="mb-2 grid size-11 place-items-center rounded-2xl bg-lavender text-indigo-ink"><Icon name={stat.icon} size={24} /></span><dt className="text-sm text-muted">{stat.label}</dt><dd className="mt-1 break-words text-2xl font-medium tracking-tight text-indigo-ink tabular-nums sm:text-3xl">{money(stat.value)}</dd></div>)}</dl>
+      { label: total > data.limit ? tr("Over budget") : tr("Remaining"), value: Math.abs(data.limit - total), icon: 'chart' },
+    ] as const).map((stat, index) => <div key={stat.label} className={`${card} min-w-0 p-3 sm:p-4 ${index === 2 ? 'col-span-2 sm:col-span-1' : ''}`}><span className="mb-2 grid size-11 place-items-center rounded-2xl bg-lavender text-indigo-ink"><Icon name={stat.icon} size={24} /></span><dt className="text-sm text-muted">{tr(stat.label)}</dt><dd className="mt-1 break-words text-2xl font-medium tracking-tight text-indigo-ink tabular-nums sm:text-3xl">{money(stat.value)}</dd></div>)}</dl>
     <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       <SpendingTrend expenses={data.finance} now={now} />
       <div className="space-y-3">
         <section className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2 rounded-card border border-sheen bg-linear-to-br from-[#343e85]/95 to-[#182353]/95 p-4 text-white shadow-liquid">
-          <div><p className="text-sm text-[#e0e5ff]">{formatDate(now, { month: 'long' })}</p><h2 className="mt-1 text-xl font-medium">Budget used</h2></div>
-          <div role="progressbar" aria-label="Budget used" aria-valuenow={Math.min(percent, 100)} aria-valuetext={`${percent}%`} className="relative grid size-24 place-items-center">
+          <div><p className="text-sm text-[#e0e5ff]">{formatDate(now, { month: 'long' })}</p><h2 className="mt-1 text-xl font-medium">{tr("Budget used")}</h2></div>
+          <div role="progressbar" aria-label={tr("Budget used")} aria-valuenow={Math.min(percent, 100)} aria-valuetext={`${percent}%`} className="relative grid size-24 place-items-center">
             <svg aria-hidden="true" viewBox="0 0 96 96" className="absolute inset-0 size-full -rotate-90" fill="none" strokeWidth="8"><circle cx="48" cy="48" r="41" stroke="#ffffff42" /><circle cx="48" cy="48" r="41" pathLength="100" stroke="#bbc2ff" strokeDasharray={`${Math.min(percent, 100)} 100`} strokeLinecap={percent > 0 ? 'round' : 'butt'} /></svg>
             <span key={percent} className="relative max-w-[70px] break-all px-1 text-center text-sm font-medium tabular-nums motion-safe:animate-bimi-score">{percent}%</span>
           </div>
         </section>
-        <section className={`${card} space-y-2 p-4`}><h2 className="text-base font-medium">Contributions</h2>{members.map(person => <div key={person.id} className="flex items-center gap-2 text-sm"><Avatar id={person.id} /><span>{person.name}</span><strong className="ml-auto break-words text-right">{money(monthExpenses.filter(item => item.member === person.id).reduce((sum, item) => sum + (item.amount ?? 0), 0))}</strong></div>)}</section>
+        <section className={`${card} space-y-2 p-4`}><h2 className="text-base font-medium">{tr("Contributions")}</h2>{members.map(person => <div key={person.id} className="flex items-center gap-2 text-sm"><Avatar id={person.id} /><span>{tr(person.name)}</span><strong className="ml-auto break-words text-right">{money(monthExpenses.filter(item => item.member === person.id).reduce((sum, item) => sum + (item.amount ?? 0), 0))}</strong></div>)}</section>
       </div>
     </div>
   </div>
   const currentModule = moduleById(tab)
-  if (entryOpen) return <EntryScreen onChoose={selectProfile} />
-  if ((!hasSnapshot && !loading && failure) || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><h1 className="text-3xl font-medium">bimi.</h1><p role="alert">{failure}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">Household access key<input name="key" type="password" autoComplete="current-password" required className={field}/></label><p className="text-sm text-muted">This device will remember your login. Use only on a trusted device.</p><button className={primary}>Connect</button></form> : <button className={primary} onClick={load}>Try again</button>}<button className={secondary} onClick={returnToEntry}>Back</button></section></main>
-  const profileButton = <button type="button" onClick={() => setDialog('profile')} aria-haspopup="dialog" aria-label={`Profile — ${name.name}`} title="Profile" className={roundLink}><Avatar id={member} className="size-12 text-base" /></button>
+  if (entryOpen) return <EntryScreen onChoose={selectProfile} language={language} chooseLanguage={chooseLanguage} />
+  if ((!hasSnapshot && !loading && failure) || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><div className="flex items-center justify-between"><h1 className="text-3xl font-medium">bimi.</h1><LanguageSwitch language={language} onChange={chooseLanguage} /></div><p role="alert">{tr(failure)}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">{tr("Household access key")}<input name="key" type="password" autoComplete="current-password" required className={field}/></label><p className="text-sm text-muted">{tr("This device will remember your login. Use only on a trusted device.")}</p><button className={primary}>{tr("Connect")}</button></form> : <button className={primary} onClick={load}>{tr("Try again")}</button>}<button className={secondary} onClick={returnToEntry}>{tr("Back")}</button></section></main>
+  const profileButton = <button type="button" onClick={() => setDialog('profile')} aria-haspopup="dialog" aria-label={tf("Profile — {0}", name.name)} title={tr("Profile")} className={roundLink}><Avatar id={member} className="size-12 text-base" /></button>
   return <div className="min-h-dvh" aria-busy={busy}>
     <main id="main" tabIndex={-1} className={`mx-auto w-full ${pageLayout(tab)} space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
-        {updateReady && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Bimi has a new version. <button type="button" className={textAction} onClick={() => location.reload()}>Reload</button></p>}
-        {loading && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{hasSnapshot ? `Last synced ${new Date(syncedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}. Updating — read only.` : slow ? 'Connecting to the server. The free server may need about a minute to wake up.' : 'Connecting to your household…'}</p>}
-        {!loading && hasSnapshot && !ready.current && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">Last confirmed data · read only until the server reconnects.</p>}
-        {failure && <p role="alert" className="rounded-xl bg-blush p-3">{failure} <button className={textAction} onClick={load}>Refresh</button></p>}{busy && <p role="status" className="text-sm text-muted">Saving…</p>}
+        {updateReady && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{tr("Bimi has a new version.") + " "}<button type="button" className={textAction} onClick={() => location.reload()}>{tr("Reload")}</button></p>}
+        {loading && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{hasSnapshot ? tf("Last synced {0}. Updating — read only.", new Date(syncedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})) : slow ? tr("Connecting to the server. The free server may need about a minute to wake up.") : tr("Connecting to your household…")}</p>}
+        {!loading && hasSnapshot && !ready.current && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{tr("Last confirmed data · read only until the server reconnects.")}</p>}
+        {failure && <p role="alert" className="rounded-xl bg-blush p-3">{tr(failure)} <button className={textAction} onClick={load}>{tr("Refresh")}</button></p>}{busy && <p role="status" className="text-sm text-muted">{tr("Saving…")}</p>}
         {loading && !hasSnapshot ? <Skeleton dashboard={tab === 'dashboard'} /> : tab === 'dashboard' ? <>
-          <h1 className="min-w-0 text-[clamp(1.35rem,6vw,2.25rem)] leading-snug font-medium tracking-tight">Hi, <span className="whitespace-nowrap">{name.greeting}!</span></h1>
+          <h1 className="min-w-0 text-[clamp(1.35rem,6vw,2.25rem)] leading-snug font-medium tracking-tight">{tr("Hi,") + " "}<span className="whitespace-nowrap">{tr(name.greeting)}!</span></h1>
           <div className={`${arrive} grid gap-3 md:grid-cols-2 md:items-stretch`}>
             <a href={href('food')} onClick={e => { e.preventDefault(); go('food') }} className={`${feedback} grid min-h-[156px] grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] items-center rounded-hero border border-sheen bg-linear-to-br from-lavender/90 via-blush/70 to-peach/75 px-5 shadow-liquid hover:outline hover:outline-brand sm:px-7`}>
-              <span className="grid justify-items-start gap-2 text-3xl font-medium tracking-tight sm:text-4xl">Food<Icon name="arrow" size={28} /></span>
+              <span className="grid justify-items-start gap-2 text-3xl font-medium tracking-tight sm:text-4xl">{tr("Food")}<Icon name="arrow" size={28} /></span>
               <FoodArt image="toast" className="mx-auto h-[156px] max-w-full sm:h-[204px]" />
             </a>
             <a href={href('plants')} onClick={e => { e.preventDefault(); go('plants') }} className={`${feedback} ${card} grid min-h-28 grid-cols-[minmax(0,1fr)_minmax(90px,34%)] items-center gap-1 px-4 hover:outline hover:outline-brand sm:px-6`}>
-              <span className="space-y-1"><span className="flex flex-wrap items-center gap-2 text-xl font-medium">Plants<Icon name="arrow" size={25} /></span>{plantsDue > 0 && <span className="flex items-center gap-1 text-sm text-muted"><Icon name="water" size={16} />{plantsDue} to water</span>}</span>
+              <span className="space-y-1"><span className="flex flex-wrap items-center gap-2 text-xl font-medium">{tr("Plants")}<Icon name="arrow" size={25} /></span>{plantsDue > 0 && <span className="flex items-center gap-1 text-sm text-muted"><Icon name="water" size={16} />{plantsDue}{" " + tr("to water")}</span>}</span>
               <PlantArt tone="sage" className="ml-auto h-28 max-w-full sm:h-32" />
             </a>
           </div>
-          <nav aria-label="Quick access" className="grid gap-3">
+          <nav aria-label={tr("Quick access")} className="grid gap-3">
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">{shortcuts.map(moduleById).map((item, index) => {
               const value = item.id === 'calendar' ? formatDate(now, { day: 'numeric', month: 'short' }) : item.id === 'shopping' ? remaining : item.id === 'finance' ? money(total) : pointsFor(member)
               return <li key={item.id} style={stagger(index)} className={`${arrive} min-w-0`}><a href={href(item.id)} onClick={e => { e.preventDefault(); go(item.id) }} className={`${feedback} ${liquid} group flex h-full flex-col gap-2 rounded-card p-2 hover:outline hover:outline-brand sm:p-2.5`}>
                 <SectionArt id={item.id} className={`${item.color} aspect-[1.5] w-full rounded-2xl motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-touch motion-safe:group-hover:-translate-y-0.5 sm:aspect-[1.6]`} />
-                <span className="px-1 text-sm font-medium">{item.title}</span>
+                <span className="px-1 text-sm font-medium">{tr(item.title)}</span>
                 <span className="min-w-0 break-words px-1 pb-1 text-xl font-medium tracking-tight tabular-nums sm:text-2xl">{value}</span>
               </a></li>
             })}</ul>
           </nav>
           <button type="button" aria-haspopup="dialog" onClick={() => setDialog('chores')} className={`${feedback} ${card} flex min-h-14 w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-left hover:bg-peach sm:px-4`}>
-            <Icon name="broom" size={20} /><span className="mr-auto font-medium">Checklist</span><span className="sr-only">Duty: {members.find(person => person.id === duty)?.name}</span>{duty && <Avatar id={duty} className="size-6" />}<span className="text-sm text-muted tabular-nums" aria-label={`${cleaned} of ${data.chores.length} done`}>{cleaned}/{data.chores.length}</span><Icon name="right" size={17} />
+            <Icon name="broom" size={20} /><span className="mr-auto font-medium">{tr("Checklist")}</span><span className="sr-only">{tr("Duty:") + " "}{tr(members.find(person => person.id === duty)?.name)}</span>{duty && <Avatar id={duty} className="size-6" />}<span className="text-sm text-muted tabular-nums" aria-label={`${cleaned} of ${data.chores.length} done`}>{cleaned}/{data.chores.length}</span><Icon name="right" size={17} />
           </button>
           <HomeInsights cleaned={cleaned} chores={data.chores.length} bought={data.shopping.length - remaining} shopping={data.shopping.length} budgetUsed={percent} />
           {!loading && ready.current && <MoodCheckIn key={member} member={member} date={date} values={moodLog} onSave={entry => write(() => entry ? request('/mood', 'PUT', { ...entry, member }) : request(`/mood/${member}/${date}`, 'DELETE'))} />}
+          <MealSuggestions recipes={data.recipes} fridge={data.fridge} today={date} language={language} onRecipe={setViewRecipe} onBrowse={() => go('recipes')} onFridge={() => go('fridge')} />
         </> : tab === 'plants' ? <Plants now={now} records={plants} watered={watered} onWater={logWatering} onEdit={plant => { setPlantEdit(plant); setDialog('plantEditor') }} /> : tab === 'food' ? kitchen('menu') : isKitchenTab(tab) ? kitchen(tab) : tab === 'calendar' ? <>
           <Calendar now={now} chosen={selected} select={setSelected} events={data.calendar} add={openEvent} edit={item => openEvent(item.date ?? selected, item)} settings={() => setDialog('calendarSettings')} notice={notice} />
         </> : tab === 'points' ? <Points member={member} scores={{ veronika: pointsFor('veronika'), dasha: pointsFor('dasha') }} tasks={data.points} history={data.logs}
@@ -1217,54 +1256,54 @@ function App() {
           onEarn={earnPoints}
           onTemplate={() => template('points')} onRemove={id => remove('logs', id)} onReset={() => setConfirmList('logs')} />
         : <>
-          <header className="flex items-center gap-1"><h1 className={`${pageHeading} mr-auto`}>{currentModule.title}</h1><Action icon="settings" label="Edit budget limit" dialog onClick={() => setDialog('limit')} /><Action icon="plus" label="Add expense" tone="strong" dialog onClick={() => setDialog('expense')} /></header>
+          <header className="flex items-center gap-1"><h1 className={`${pageHeading} mr-auto`}>{tr(currentModule.title)}</h1><Action icon="settings" label={tr("Edit budget limit")} dialog onClick={() => setDialog('limit')} /><Action icon="plus" label={tr("Add expense")} tone="strong" dialog onClick={() => setDialog('expense')} /></header>
           {budgetOverview()}
           {data.finance.length ? <>
-            <ul aria-label="Transactions" className={`${card} divide-y divide-line px-3 sm:px-4`}>{[...data.finance].reverse().map(item => <li key={item.id} className="flex min-h-16 items-center py-2"><div className="min-w-0"><p className="break-words text-base font-medium">{item.name}</p><p className="break-words text-sm text-muted">{money(item.amount ?? 0)} · {members.find(person => person.id === item.member)?.name}</p></div></li>)}</ul>
-            <div className="flex justify-end"><Action icon="trash" label="Clear expenses" dialog onClick={() => setConfirmList('finance')} /></div>
-          </> : <EmptyState icon="wallet" title={copy.finance.empty} />}
+            <ul aria-label={tr("Transactions")} className={`${card} divide-y divide-line px-3 sm:px-4`}>{[...data.finance].reverse().map(item => <li key={item.id} className="flex min-h-16 items-center py-2"><div className="min-w-0"><p className="break-words text-base font-medium">{item.name}</p><p className="break-words text-sm text-muted">{money(item.amount ?? 0)} · {tr(members.find(person => person.id === item.member)?.name)}</p></div></li>)}</ul>
+            <div className="flex justify-end"><Action icon="trash" label={tr("Clear expenses")} dialog onClick={() => setConfirmList('finance')} /></div>
+          </> : <EmptyState icon="wallet" title={tr(copy.finance.empty)} />}
         </>}
       </main>
     <Navigation tab={tab} onNavigate={go} onMore={() => setDialog('more')} expanded={dialog === 'more'} profile={profileButton} />
-    {dialog === 'more' && <Modal title="Sections" close={() => setDialog(null)} sheet><nav aria-label="All Bimi sections"><ul className="grid grid-cols-2 gap-2">{hubModules.map((item, index) => {
+    {dialog === 'more' && <Modal title={tr("Sections")} close={() => setDialog(null)} sheet><nav aria-label={tr("All Bimi sections")}><ul className="grid grid-cols-2 gap-2">{hubModules.map((item, index) => {
       const active = item.id === tab || (item.id === 'food' && isFoodTab(tab))
       const [fill, chip, accent] = sectionColors[item.id][dark ? 'dark' : 'light']
       return <li key={item.id} style={stagger(index)} className={`${arrive} min-w-0`}><a href={href(item.id)} aria-current={active ? 'page' : undefined} style={{ backgroundColor: `color-mix(in srgb, ${fill} ${active ? 58 : 32}%, transparent)` }} className={`${feedback} flex h-full min-h-14 min-w-0 items-center gap-2 rounded-2xl border px-2 py-1.5 text-sm font-medium text-ink hover:border-brand focus-visible:outline-brand sm:px-3 ${active ? 'border-brand/65' : 'border-line/65'}`} onClick={e => { e.preventDefault(); go(item.id) }}>
         <span className="grid size-9 shrink-0 place-items-center rounded-xl" style={{ backgroundColor: `color-mix(in srgb, ${chip} 30%, transparent)`, color: accent }}><Icon name={item.icon} size={23} /></span>
-        <span className="min-w-0 wrap-anywhere">{item.title}</span>
+        <span className="min-w-0 wrap-anywhere">{tr(item.title)}</span>
       </a></li>
     })}</ul></nav></Modal>}
-    {dialog === 'profile' && <Modal title="Profile" close={() => setDialog(null)}><div className="grid gap-2">{members.map(person => <button key={person.id} aria-pressed={person.id === member} onClick={() => { sessionStorage.setItem('bimi-profile', person.id); setMember(person.id); setDialog(null) }} className={`${secondary} justify-start`}><Avatar id={person.id} className="size-8" />{person.name}{person.id === member && <Icon name="check" className="ml-auto text-brand" />}</button>)}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => setDark(value => !value)} aria-pressed={dark} className={secondary}><Icon name={dark ? 'sun' : 'moon'} size={19} />Dark mode</button><button type="button" onClick={returnToEntry} className={textAction}>Switch profile <Icon name="arrow" size={16} /></button><button type="button" onClick={forgetDevice} className={textAction}>Forget this device &amp; sign out</button></div></Modal>}
-    {dialog === 'calendarSettings' && <Modal title="Calendar" close={() => setDialog(null)} sheet>
-      <h3 className="text-base font-medium">Duty schedules</h3>
-      <div className="flex flex-wrap gap-2">{([['daily', 'Daily'], ['three', 'Every 3 days'], ['weekly', 'Weekly'], ['saturday', 'Saturdays']] as const).map(([mode, title]) => <button key={mode} type="button" className={secondary} onClick={() => schedule(mode)}>{title}</button>)}</div>
-      <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-3"><Action icon="broom" label="Checklist" dialog onClick={() => setDialog('chores')} />{data.calendar.length > 0 && <Action icon="trash" label="Clear calendar" dialog onClick={() => { setDialog(null); setConfirmList('calendar') }} />}</div>
+    {dialog === 'profile' && <Modal title={tr("Profile")} close={() => setDialog(null)}><div className="flex items-center justify-between"><span className="text-sm text-muted">{tr("Language")}</span><LanguageSwitch language={language} onChange={chooseLanguage} /></div><div className="grid gap-2">{members.map(person => <button key={person.id} aria-pressed={person.id === member} onClick={() => { sessionStorage.setItem('bimi-profile', person.id); setMember(person.id); setDialog(null) }} className={`${secondary} justify-start`}><Avatar id={person.id} className="size-8" />{tr(person.name)}{person.id === member && <Icon name="check" className="ml-auto text-brand" />}</button>)}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => setDark(value => !value)} aria-pressed={dark} className={secondary}><Icon name={dark ? 'sun' : 'moon'} size={19} />{tr("Dark mode")}</button><button type="button" onClick={returnToEntry} className={textAction}>{tr("Switch profile") + " "}<Icon name="arrow" size={16} /></button><button type="button" onClick={forgetDevice} className={textAction}>{tr("Forget this device & sign out")}</button></div></Modal>}
+    {dialog === 'calendarSettings' && <Modal title={tr("Calendar")} close={() => setDialog(null)} sheet>
+      <h3 className="text-base font-medium">{tr("Duty schedules")}</h3>
+      <div className="flex flex-wrap gap-2">{([['daily', 'Daily'], ['three', 'Every 3 days'], ['weekly', 'Weekly'], ['saturday', 'Saturdays']] as const).map(([mode, title]) => <button key={mode} type="button" className={secondary} onClick={() => schedule(mode)}>{tr(title)}</button>)}</div>
+      <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-3"><Action icon="broom" label={tr("Checklist")} dialog onClick={() => setDialog('chores')} />{data.calendar.length > 0 && <Action icon="trash" label={tr("Clear calendar")} dialog onClick={() => { setDialog(null); setConfirmList('calendar') }} />}</div>
     </Modal>}
-    {dialog === 'chores' && <Modal title="Checklist" close={() => setDialog(null)}><p className="text-sm text-muted">Mark done: {cleaned}/{data.chores.length}</p>{data.chores.length ? <ul className="divide-y divide-line">{data.chores.map(item => <li key={item.id} className="flex items-center justify-between gap-2"><CheckRow item={item} onToggle={() => toggle('chores', item.id)} /><Action icon="trash" label={`Delete: ${item.name}`} onClick={() => remove('chores', item.id)} /></li>)}</ul> : <EmptyState icon="broom" title={copy.chores.empty} action="Use template" onAction={() => template('chores')} />}<form className="flex items-center gap-2" onSubmit={e => save(e, 'chores')}><input className={field} name="name" required maxLength={120} placeholder="New task" aria-label="Task name" /><Action type="submit" icon="plus" tone="strong" label={copy.chores.add} /></form></Modal>}
-    {dialog === 'expense' && <Modal title="Add expense" close={() => setDialog(null)}>{form('finance')}</Modal>}
-    {dialog === 'plantEditor' && <Modal title={plantEdit ? 'Edit plant' : 'Add plant'} close={() => setDialog(null)} sheet>
+    {dialog === 'chores' && <Modal title={tr("Checklist")} close={() => setDialog(null)}><p className="text-sm text-muted">{tr("Mark done:") + " "}{cleaned}/{data.chores.length}</p>{data.chores.length ? <ul className="divide-y divide-line">{data.chores.map(item => <li key={item.id} className="flex items-center justify-between gap-2"><CheckRow item={item} onToggle={() => toggle('chores', item.id)} /><Action icon="trash" label={tf("Delete: {0}", item.name)} onClick={() => remove('chores', item.id)} /></li>)}</ul> : <EmptyState icon="broom" title={tr(copy.chores.empty)} action={tr("Use template")} onAction={() => template('chores')} />}<form className="flex items-center gap-2" onSubmit={e => save(e, 'chores')}><input className={field} name="name" required maxLength={120} placeholder={tr("New task")} aria-label={tr("Task name")} /><Action type="submit" icon="plus" tone="strong" label={tr(copy.chores.add)} /></form></Modal>}
+    {dialog === 'expense' && <Modal title={tr("Add expense")} close={() => setDialog(null)}>{form('finance')}</Modal>}
+    {dialog === 'plantEditor' && <Modal title={plantEdit ? tr("Edit plant") : tr("Add plant")} close={() => setDialog(null)} sheet>
       <PlantForm plant={plantEdit} today={date} hasHistory={Boolean(plantEdit && watered[plantEdit.id]?.length)} onSave={plant => {
         write(() => request('/plants', 'PUT', plant))
         setDialog(null)
       }} />
     </Modal>}
-    {dialog === 'event' && <Modal title={editing ? 'Edit event' : 'New event'} close={closeEvent}>{form('calendar', editing)}</Modal>}
-    {dialog === 'editor' && <Modal title={editing ? editorList === 'points' ? 'Edit chore' : 'Edit entry' : copy[editorList].add} close={closeEvent} sheet>{form(editorList, editing)}</Modal>}
+    {dialog === 'event' && <Modal title={editing ? tr("Edit event") : tr("New event")} close={closeEvent}>{form('calendar', editing)}</Modal>}
+    {dialog === 'editor' && <Modal title={editing ? editorList === 'points' ? tr("Edit chore") : tr("Edit entry") : tr(copy[editorList].add)} close={closeEvent} sheet>{form(editorList, editing)}</Modal>}
     {dialog === 'choreDetails' && editing && <Modal title={editing.name} close={closeEvent} sheet>
       {editing.instructions?.trim() && <p className="wrap-anywhere whitespace-pre-wrap rounded-2xl bg-lavender p-4 text-base text-muted">{editing.instructions}</p>}
       <div className="flex flex-wrap justify-between gap-2">
-        <Action icon="edit" label="Edit chore" dialog onClick={() => openEditor('points', editing)} />
-        <Action icon="stamp" label={`Log ${editing.name} for ${pointsLabel(editing.amount ?? 0)} points`} text={`+${pointsLabel(editing.amount ?? 0)} pts`} tone="strong" onClick={() => { earnPoints(editing); closeEvent() }} />
+        <Action icon="edit" label={tr("Edit chore")} dialog onClick={() => openEditor('points', editing)} />
+        <Action icon="stamp" label={tf("Log {0} for {1} points", editing.name, pointsLabel(editing.amount ?? 0))} text={`+${pointsLabel(editing.amount ?? 0)} pts`} tone="strong" onClick={() => { earnPoints(editing); closeEvent() }} />
       </div>
     </Modal>}
     {viewRecipe && <Modal title={viewRecipe.name} close={() => setViewRecipe(null)} sheet>
       <div className={`${kitchenColors[0]} grid h-44 place-items-center rounded-[20px] sm:h-52`}><FoodArt image={foodImage(viewRecipe.name, true, viewRecipe.detail, viewRecipe.instructions)} className="size-full" /></div>
-      {viewRecipe.detail?.trim() && <section className="space-y-1"><h3 className="font-medium">Ingredients</h3><p className="whitespace-pre-wrap break-words text-base text-muted">{viewRecipe.detail}</p></section>}
-      {viewRecipe.instructions?.trim() && <section className="space-y-1"><h3 className="font-medium">Method</h3><p className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{viewRecipe.instructions}</p></section>}
-      {tab === 'recipes' && <div className="flex flex-wrap justify-between gap-2"><Action icon="trash" label="Delete recipe" onClick={() => { remove('recipes', viewRecipe.id); setViewRecipe(null) }} /><Action icon="edit" label="Edit recipe" dialog onClick={() => { openEditor('recipes', viewRecipe); setViewRecipe(null) }} /></div>}
+      {viewRecipe.detail?.trim() && <section className="space-y-1"><h3 className="font-medium">{tr("Ingredients")}</h3><p className="whitespace-pre-wrap break-words text-base text-muted">{viewRecipe.detail}</p></section>}
+      {viewRecipe.instructions?.trim() && <section className="space-y-1"><h3 className="font-medium">{tr("Method")}</h3><p className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{viewRecipe.instructions}</p></section>}
+      {tab === 'recipes' && <div className="flex flex-wrap justify-between gap-2"><Action icon="trash" label={tr("Delete recipe")} onClick={() => { remove('recipes', viewRecipe.id); setViewRecipe(null) }} /><Action icon="edit" label={tr("Edit recipe")} dialog onClick={() => { openEditor('recipes', viewRecipe); setViewRecipe(null) }} /></div>}
     </Modal>}
-    {dialog === 'limit' && <Modal title="Budget limit" close={() => setDialog(null)}><form className="grid gap-3" onSubmit={e => { e.preventDefault(); const limit = Number(new FormData(e.currentTarget).get('limit')); if (limit > 0) write(() => request('/limit', 'PUT', { limit })); setDialog(null) }}><label className="grid gap-2 text-sm font-bold">Monthly limit (₴)<input type="number" name="limit" min="1" max="10000000" required defaultValue={data.limit} className={field} /></label><button className={primary} type="submit">Save</button></form></Modal>}
-    {confirmList && <Modal title={confirmList === 'shopping' ? 'Clear the shopping list?' : confirmList === 'menu' ? 'Clear all planned meals?' : confirmList === 'logs' ? 'Reset household points?' : 'Clear entries?'} close={() => setConfirmList(null)}><p className="text-sm text-muted">{confirmList === 'shopping' ? 'This removes every item, including items hidden by filters.' : confirmList === 'menu' ? 'This removes meals from every week. Linked recipes are kept.' : confirmList === 'logs' ? 'Both profiles lose their points, levels, and achievements. Chores are kept.' : 'This can’t be undone.'}</p><div className="flex flex-wrap gap-2"><button className={secondary} data-initial-focus={confirmList === 'shopping' ? '' : undefined} onClick={() => setConfirmList(null)}>Cancel</button><button className={confirmList === 'shopping' ? `${pillControl} bg-rose-800 text-white hover:bg-rose-900` : primary} onClick={() => { mutate(confirmList, () => []); setConfirmList(null) }}>{confirmList === 'shopping' ? 'Clear all' : confirmList === 'logs' ? 'Reset points' : 'Clear'}</button></div></Modal>}
+    {dialog === 'limit' && <Modal title={tr("Budget limit")} close={() => setDialog(null)}><form className="grid gap-3" onSubmit={e => { e.preventDefault(); const limit = Number(new FormData(e.currentTarget).get('limit')); if (limit > 0) write(() => request('/limit', 'PUT', { limit })); setDialog(null) }}><label className="grid gap-2 text-sm font-bold">{tr("Monthly limit (₴)")}<input type="number" name="limit" min="1" max="10000000" required defaultValue={data.limit} className={field} /></label><button className={primary} type="submit">{tr("Save")}</button></form></Modal>}
+    {confirmList && <Modal title={confirmList === 'shopping' ? tr("Clear the shopping list?") : confirmList === 'menu' ? tr("Clear all planned meals?") : confirmList === 'logs' ? tr("Reset household points?") : tr("Clear entries?")} close={() => setConfirmList(null)}><p className="text-sm text-muted">{confirmList === 'shopping' ? tr("This removes every item, including items hidden by filters.") : confirmList === 'menu' ? tr("This removes meals from every week. Linked recipes are kept.") : confirmList === 'logs' ? tr("Both profiles lose their points, levels, and achievements. Chores are kept.") : tr("This can’t be undone.")}</p><div className="flex flex-wrap gap-2"><button className={secondary} data-initial-focus={confirmList === 'shopping' ? '' : undefined} onClick={() => setConfirmList(null)}>{tr("Cancel")}</button><button className={confirmList === 'shopping' ? `${pillControl} bg-rose-800 text-white hover:bg-rose-900` : primary} onClick={() => { mutate(confirmList, () => []); setConfirmList(null) }}>{confirmList === 'shopping' ? tr("Clear all") : confirmList === 'logs' ? tr("Reset points") : tr("Clear")}</button></div></Modal>}
   </div>
 }
 
