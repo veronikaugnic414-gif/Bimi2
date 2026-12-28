@@ -226,6 +226,8 @@ Monthly limit|Місячний ліміт
 Over budget|Перевищення бюджету
 Remaining|Залишок
 Contributions|Внески
+Connect to your household|Підключення до дому
+Change household|Змінити дім
 Household access key|Ключ доступу до дому
 This device will remember your login. Use only on a trusted device.|Цей пристрій запам’ятає вхід. Використовуй лише на довіреному пристрої.
 Connect|Підключитися
@@ -249,6 +251,7 @@ Transactions|Транзакції
 Clear expenses|Очистити витрати
 All Bimi sections|Усі розділи Bimi
 Dark mode|Темна тема
+Light mode|Світла тема
 Switch profile|Змінити профіль
 Forget this device & sign out|Забути пристрій і вийти
 Duty schedules|Розклад чергувань
