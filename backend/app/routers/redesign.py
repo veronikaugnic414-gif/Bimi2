@@ -316,3 +316,8 @@ class Limit(BaseModel):
 def limit(entry: Limit):
     supabase.table("bimi_settings").upsert({"id": 1, "monthly_limit": entry.limit}, on_conflict="id").execute()
     return {"ok": True}
+
+@router.post("/store-alert/{member}")
+def store_alert(member: Member):
+    from app.routers.notifications import notify_in_store
+    return notify_in_store(USERS[member])
