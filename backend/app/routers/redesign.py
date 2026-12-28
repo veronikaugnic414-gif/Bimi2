@@ -1,6 +1,7 @@
 """Persistent API for the redesigned household client."""
 from datetime import date as Date, datetime
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar, copy_context
 from time import perf_counter, time
 import logging
 from postgrest.exceptions import APIError
@@ -26,10 +27,28 @@ def _device_secret(household_key: str) -> bytes | None:
         return None
     return hmac.digest(secret.encode(), b"bimi-device-v1:" + household_key.encode(), "sha256")
 
+def configured_households():
+    primary = os.getenv("BIMI_HOUSEHOLD_KEY", "")
+    guest = os.getenv("BIMI_GUEST_HOUSEHOLD_KEY", "")
+    homes = {"primary": primary} if primary else {}
+    # Never enable the second home without distinct, strong credentials.
+    if primary and len(guest) >= 24 and not hmac.compare_digest(primary.encode(), guest.encode()):
+        homes["guest"] = guest
+    return homes
+
+def match_household(raw_key: str = "", token: str = "") -> str | None:
+    for home, key in configured_households().items():
+        if raw_key and hmac.compare_digest(key.encode(), raw_key.encode()):
+            return home
+        if token and valid_device_token(token, key):
+            return home
+    return None
+
 def issue_device_token(raw_key: str) -> str | None:
-    household_key = os.getenv("BIMI_HOUSEHOLD_KEY", "")
-    if not household_key or not hmac.compare_digest(household_key.encode(), raw_key.encode()):
+    home = match_household(raw_key)
+    if home is None:
         return None
+    household_key = configured_households()[home]
     secret = _device_secret(household_key)
     if secret is None:
         return None
@@ -68,7 +87,38 @@ def authorize(
         return
     raise HTTPException(401, "Enter your household access key.")
 
-router = APIRouter(prefix="/v2", tags=["Bimi redesign"], dependencies=[Depends(authorize)])
+_household = ContextVar("bimi_household", default="primary")
+
+async def authorize_household(
+    x_household_key: Annotated[str, Header()] = "",
+    x_household_token: Annotated[str, Header()] = "",
+):
+    if not configured_households():
+        raise HTTPException(503, "Household access key has not been configured on the server.")
+    home = match_household(x_household_key, x_household_token)
+    if home is None:
+        raise HTTPException(401, "Enter your household access key.")
+    scope = _household.set(home)
+    try:
+        yield
+    finally:
+        _household.reset(scope)
+
+def household_info():
+    guest = _household.get() == "guest"
+    return {"id": "guest" if guest else "primary",
+            "names": ([os.getenv("BIMI_GUEST_MEMBER_1", "Кіра"), os.getenv("BIMI_GUEST_MEMBER_2", "Хлопець Кіри")] if guest else ["Veronika", "Dasha"]),
+            "telegram": not guest}
+
+def household_db():
+    # Explicit schema selection; no fallback to public on failure.
+    return supabase.schema("bimi_guest") if _household.get() == "guest" else supabase
+
+router = APIRouter(prefix="/v2", tags=["Bimi redesign"], dependencies=[Depends(authorize_household)])
+
+@router.get("/session")
+def session():
+    return household_info()
 Member = Literal["veronika", "dasha"]
 MealType = Literal["breakfast", "lunch", "dinner", "snack"]
 ListName = Literal["calendar", "finance", "shopping", "fridge", "menu", "recipes", "points", "logs", "chores"]
@@ -81,7 +131,7 @@ TABLES = {"calendar": "calendar_events", "finance": "expenses", "shopping": "sho
 def rows(table, order="id", **filters):
     result = []
     for offset in range(0, 1000000, 1000):
-        query = supabase.table(table).select("*")
+        query = household_db().table(table).select("*")
         for col, val in filters.items():
             query = query.eq(col, val)
         page = query.order(order).range(offset, offset+999).execute().data or []
@@ -130,7 +180,7 @@ logger = logging.getLogger(__name__)
 def read_snapshot(day: Date):
     started = perf_counter()
     try:
-        result = supabase.rpc("bimi_household_snapshot", {"p_day": day.isoformat()}).execute().data
+        result = household_db().rpc("bimi_household_snapshot", {"p_day": day.isoformat()}).execute().data
         if not isinstance(result, dict):
             raise HTTPException(502, "Invalid household snapshot.")
         logger.info("household snapshot rpc in %.0fms", (perf_counter()-started)*1000)
@@ -145,7 +195,7 @@ def read_snapshot(day: Date):
                 "plants": ("bimi_plants","id",{}),
                 "watering": ("bimi_watering","day",{}),
                 "moods": ("bimi_moods","user_id",{"day": day.isoformat()})}
-    futures = {kind: _snapshot_pool.submit(rows, table, order, **filters)
+    futures = {kind: _snapshot_pool.submit(copy_context().run, rows, table, order, **filters)
                for kind,(table,order,filters) in requests.items()}
     result = {kind: future.result() for kind,future in futures.items()}
     logger.info("household snapshot fallback in %.0fms", (perf_counter()-started)*1000)
@@ -177,7 +227,7 @@ def state(day: Date):
     for w in raw["watering"]:
         watered.setdefault(str(w["plant_id"]), []).append(w["day"])
     moods = {NAMES[m["user_id"]]: {"date": m["day"], "mood": m["mood"], "note": m["note"], "support": m["support"]} for m in raw["moods"] if m["user_id"] in NAMES}
-    return {"data": data, "plants": plants, "watered": watered, "moods": moods}
+    return {"data": data, "plants": plants, "watered": watered, "moods": moods, "household": household_info()}
 
 class Entry(BaseModel):
     name: str = Field(min_length=1, max_length=120)
@@ -231,7 +281,7 @@ def payload(kind, e, old=None):
 
 @router.post("/entries/{kind}")
 def create(kind: ListName, entry: Entry):
-    supabase.table(TABLES[kind]).insert(payload(kind, entry)).execute()
+    household_db().table(TABLES[kind]).insert(payload(kind, entry)).execute()
     return {"ok": True}
 
 class Batch(BaseModel):
@@ -247,9 +297,9 @@ def batch(kind: ListName, batch: Batch):
     if batch.create:
         if kind == "logs":
             raise HTTPException(422, "Log one completed chore at a time.")
-        supabase.table(TABLES[kind]).insert([payload(kind, entry) for entry in batch.create]).execute()
+        household_db().table(TABLES[kind]).insert([payload(kind, entry) for entry in batch.create]).execute()
     elif batch.delete:
-        supabase.table(TABLES[kind]).delete().in_("id", batch.delete).execute()
+        household_db().table(TABLES[kind]).delete().in_("id", batch.delete).execute()
     return {"ok": True}
 
 @router.put("/entries/{kind}/{id}")
@@ -257,12 +307,12 @@ def update(kind: ListName, id: int, entry: Entry):
     if kind == "logs": raise HTTPException(405, "Point logs cannot be edited.")
     old = rows(TABLES[kind], id=id)
     if not old: raise HTTPException(404, "Entry no longer exists.")
-    supabase.table(TABLES[kind]).update(payload(kind, entry, old[0])).eq("id", id).execute()
+    household_db().table(TABLES[kind]).update(payload(kind, entry, old[0])).eq("id", id).execute()
     return {"ok": True}
 
 @router.delete("/entries/{kind}/{id}")
 def delete(kind: ListName, id: int):
-    supabase.table(TABLES[kind]).delete().eq("id", id).execute()
+    household_db().table(TABLES[kind]).delete().eq("id", id).execute()
     return {"ok": True}
 
 class Plant(BaseModel):
@@ -279,7 +329,7 @@ class Plant(BaseModel):
 def save_plant(plant: Plant):
     p = plant.model_dump(mode="json")
     p["first_watering"] = p.pop("firstWatering")
-    supabase.table("bimi_plants").upsert(p, on_conflict="id").execute()
+    household_db().table("bimi_plants").upsert(p, on_conflict="id").execute()
     return {"ok": True}
 
 class Water(BaseModel):
@@ -290,8 +340,8 @@ class Water(BaseModel):
 @router.post("/water")
 def water(entry: Water):
     row = {"plant_id": str(entry.plant), "day": entry.date.isoformat()}
-    if entry.watered: supabase.table("bimi_watering").upsert(row, on_conflict="plant_id,day").execute()
-    else: supabase.table("bimi_watering").delete().eq("plant_id",row["plant_id"]).eq("day",row["day"]).execute()
+    if entry.watered: household_db().table("bimi_watering").upsert(row, on_conflict="plant_id,day").execute()
+    else: household_db().table("bimi_watering").delete().eq("plant_id",row["plant_id"]).eq("day",row["day"]).execute()
     return {"ok": True}
 
 class Mood(BaseModel):
@@ -304,12 +354,12 @@ class Mood(BaseModel):
 @router.put("/mood")
 def mood(entry: Mood):
     row = {"user_id": USERS[entry.member], "day": entry.date.isoformat(), "mood": entry.mood, "note": entry.note, "support": entry.support}
-    supabase.table("bimi_moods").upsert(row, on_conflict="user_id,day").execute()
+    household_db().table("bimi_moods").upsert(row, on_conflict="user_id,day").execute()
     return {"ok": True}
 
 @router.delete("/mood/{member}/{day}")
 def clear_mood(member: Member, day: Date):
-    supabase.table("bimi_moods").delete().eq("user_id", USERS[member]).eq("day", day.isoformat()).execute()
+    household_db().table("bimi_moods").delete().eq("user_id", USERS[member]).eq("day", day.isoformat()).execute()
     return {"ok": True}
 
 class Limit(BaseModel):
@@ -317,10 +367,12 @@ class Limit(BaseModel):
 
 @router.put("/limit")
 def limit(entry: Limit):
-    supabase.table("bimi_settings").upsert({"id": 1, "monthly_limit": entry.limit}, on_conflict="id").execute()
+    household_db().table("bimi_settings").upsert({"id": 1, "monthly_limit": entry.limit}, on_conflict="id").execute()
     return {"ok": True}
 
 @router.post("/store-alert/{member}")
 def store_alert(member: Member):
+    if _household.get() != "primary":
+        raise HTTPException(404, "Not available for this household.")
     from app.routers.notifications import notify_in_store
     return notify_in_store(USERS[member])
