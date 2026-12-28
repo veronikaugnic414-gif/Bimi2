@@ -164,3 +164,45 @@ Read the [security guide](backend/SECURITY.md) before changing RLS policies. Ver
 Report security issues privately using the reporting guidance in [SECURITY.md](SECURITY.md). Before merging changes, run tests and review the pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <p align="center">Designed for the little things that make a house a home.</p>
+
+## Two private households (code-only sign-in)
+
+Bimi supports the original household and one independent second household, using
+the same deployment and Supabase project. No OAuth account or avatar upload is
+required. The household code is shared by members of that household; profile
+selection is attribution, **not individual authentication**. The device receives
+a signed, household-bound token (valid up to one year) instead of remembering the
+raw code persistently. Changing the household code invalidates its old tokens.
+The profile chooser shows only the names returned by the authenticated API.
+
+### Set up the second household
+
+1. Back up the existing Supabase database. Keep its existing public tables and
+   settings unchanged. Apply `backend/migrations/20261228_guest_household.sql`
+   in the Supabase SQL Editor. It creates a separate, empty `bimi_guest` schema
+   with a snapshot RPC; it does not copy, alter or delete public household data.
+2. In Supabase **Data API settings → Exposed schemas**, add `bimi_guest` without
+   removing `public`. The migration grants access only to `service_role`, enables
+   RLS, and denies access to public client roles. Verify the existing public
+   schema was secured by the security-advisor migration before enabling guests.
+3. In Render, keep the existing `BIMI_HOUSEHOLD_KEY`, server-only Supabase
+   credentials and Telegram environment variables. Set a new, distinct
+   `BIMI_GUEST_HOUSEHOLD_KEY` (at least 24 characters; use a password manager to
+   generate a strong random value). Never commit either code. Optional names:
+   `BIMI_GUEST_MEMBER_1` (default Кіра) and `BIMI_GUEST_MEMBER_2` (default Хлопець Кіри).
+4. Deploy the backend before deploying the new frontend. Open Bimi in separate
+   private browser sessions, sign in using each code, and confirm both homes
+   have independent shopping lists and profiles. The second home's Telegram
+   button is absent, and both the v2 and legacy Telegram routes reject guest
+   credentials. Existing legacy endpoints remain limited to the original home.
+
+The second schema uses the same project quotas; no second Supabase project or
+additional Render service is needed. A free sleeping Render service can still
+take time on its first request. Authentication metadata uses an independent,
+database-free endpoint; household state loads with the existing single RPC,
+and a credential-bound session cache can display previously confirmed data
+while revalidating. No automatic background traffic is sent to keep Render awake.
+
+Use **Change household** or **Forget this device & sign out** before letting
+someone else use the same device. Shared-code access means both members can
+choose either profile in their own household; it is not a personal password.

@@ -44,6 +44,20 @@ try {
       assert.equal(deviceStorage.size,0)
     } finally {globalThis.fetch=original}
   })
+  await test('household metadata is bound to the device token; session exchanges the code', async () => {
+    api.setKey('guest-code')
+    const original = globalThis.fetch
+    const home = {id:'guest',names:['Кіра','Хлопець Кіри'],telegram:false}
+    globalThis.fetch = async () => new Response(JSON.stringify(home), {headers:{'content-type':'application/json','X-Bimi-Device-Token':'guest-device'}})
+    try {
+      assert.deepEqual(await api.request('/session'),home)
+      api.rememberHousehold(home)
+      assert.deepEqual(api.readRememberedHousehold(),home)
+      api.setKey('other-code')
+      assert.equal(api.readRememberedHousehold(),null)
+      assert.equal(api.readSnapshot(),null)
+    } finally {globalThis.fetch=original;api.clearCredentials()}
+  })
   await test('temporary backend failure preserves remembered credential', async () => {
     api.setKey('still-valid-key')
     const original = globalThis.fetch

@@ -17,7 +17,7 @@ class SecurityTests(unittest.TestCase):
             module = node.args[0].value.id
             if module in {"redesign", "gamification"}:
                 router_source = (ROOT / f"app/routers/{module}.py").read_text()
-                self.assertIn("dependencies=[Depends(authorize)]", router_source)
+                self.assertIn("dependencies=[Depends(authorize_household)]" if module == "redesign" else "dependencies=[Depends(authorize)]", router_source)
             else:
                 deps = [kw for kw in node.keywords if kw.arg == "dependencies"]
                 self.assertTrue(deps, f"Missing access check on {module}")

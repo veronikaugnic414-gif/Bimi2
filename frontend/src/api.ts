@@ -4,17 +4,32 @@ const cacheName = 'bimi-session-snapshot-v1:' + base
 const session = () => { try { return sessionStorage } catch { return undefined } }
 const persistent = () => { try { return localStorage } catch { return undefined } }
 const deviceName = 'bimi-device-token-v1:' + base
+const homeName = 'bimi-household-meta-v1:' + base
 const keyName = 'bimi-household-key'
 const getRawKey = () => { try { return session()?.getItem(keyName) || '' } catch { return '' } }
-const getDeviceToken = () => {
+const storedDeviceToken = () => {
   try { return persistent()?.getItem(deviceName) || session()?.getItem(deviceName) || '' }
   catch { try { return session()?.getItem(deviceName) || '' } catch { return '' } }
 }
+// Pin the credential to this tab. Another tab changing homes must never
+// cause an in-flight mutation to use the new home's token.
+let activeDevice = storedDeviceToken()
+const getDeviceToken = () => activeDevice
 export const getKey = () => getDeviceToken() || getRawKey()
+if (typeof window !== 'undefined') window.addEventListener('storage', event => {
+  if (event.key === deviceName || event.key === null) {
+    if (storedDeviceToken() === activeDevice) return
+    clearSnapshot()
+    try { session()?.removeItem(deviceName); session()?.removeItem(keyName); session()?.removeItem('bimi-profile') } catch {}
+    location.hash = 'login'
+    location.reload()
+  }
+})
 export const clearSnapshot = () => { try { session()?.removeItem(cacheName) } catch { /* storage unavailable */ } }
 export const clearCredentials = () => {
   clearSnapshot()
-  try { persistent()?.removeItem(deviceName) } catch { /* storage unavailable */ }
+  activeDevice = ''
+  try { persistent()?.removeItem(deviceName); persistent()?.removeItem(homeName) } catch { /* storage unavailable */ }
   try { session()?.removeItem(deviceName); session()?.removeItem(keyName) } catch { /* storage unavailable */ }
 }
 export const setKey = (key: string) => {
@@ -23,6 +38,7 @@ export const setKey = (key: string) => {
 }
 function rememberDevice(token: string) {
   if (!token) return
+  activeDevice = token
   // Local storage holds a revocable-by-key-rotation bearer token, not the password.
   try {
     const storage = persistent()
@@ -33,12 +49,26 @@ function rememberDevice(token: string) {
   }
   try { session()?.removeItem(keyName) } catch { /* storage unavailable */ }
 }
-type Cached<T> = { timestamp: number; snapshot: T }
+// Only remember profile labels and feature flags, never household records.
+export function readRememberedHousehold<T>(): T | null {
+  const token = getDeviceToken()
+  if (!token) return null
+  try {
+    const saved = JSON.parse(persistent()?.getItem(homeName) || 'null')
+    return saved?.token === token ? saved.household as T : null
+  } catch { return null }
+}
+export function rememberHousehold<T>(household: T) {
+  const token = getDeviceToken()
+  if (!token) return
+  try { persistent()?.setItem(homeName, JSON.stringify({token, household})) } catch {}
+}
+type Cached<T> = { timestamp: number; snapshot: T; credential: string }
 export function readSnapshot<T>(): Cached<T> | null {
   if (!getKey()) return null
   try {
     const cached = JSON.parse(session()?.getItem(cacheName) || 'null') as Cached<T> | null
-    if (!cached || Date.now() - cached.timestamp > 12 * 60 * 60 * 1000 || !cached.snapshot) { clearSnapshot(); return null }
+    if (!cached || cached.credential !== getKey() || Date.now() - cached.timestamp > 12 * 60 * 60 * 1000 || !cached.snapshot) { clearSnapshot(); return null }
     return cached
   } catch { clearSnapshot(); return null }
 }
@@ -47,7 +77,7 @@ export function cacheSnapshot<T extends { moods: unknown }>(snapshot: T) {
   try {
     // Session-only, never store mood check-ins or notes. No service worker
     // or persistent API cache; data is read-only until revalidated.
-    session()?.setItem(cacheName, JSON.stringify({ timestamp: Date.now(), snapshot: { ...snapshot, moods: {} } }))
+    session()?.setItem(cacheName, JSON.stringify({ timestamp: Date.now(), credential: getKey(), snapshot: { ...snapshot, moods: {} } }))
   } catch { /* storage quota or privacy mode: app still works */ }
 }
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message) } }
@@ -79,7 +109,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
       const isJson = response.headers.get('content-type')?.includes('application/json')
       if (response.ok && isJson) {
         const result = await response.json() as T
-        if (raw && getKey() === used && method === 'GET' && path.startsWith('/state?')) {
+        if (raw && getKey() === used && method === 'GET' && (path.startsWith('/state?') || path === '/session')) {
           const token = response.headers.get('X-Bimi-Device-Token')
           if (token) rememberDevice(token)
         }
