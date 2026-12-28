@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Literal
 
 # --- Користувачі ---
 class UserResponse(BaseModel):
@@ -59,6 +59,7 @@ class IngredientResponse(IngredientCreate):
 # --- Рецепти ---
 class RecipeCreate(BaseModel):
     title: str
+    meal_type: Optional[Literal["breakfast", "lunch", "dinner", "snack"]] = None
     instructions: Optional[str] = ""
     cooking_time: Optional[int] = 20
     photo_url: Optional[str] = ""
@@ -66,6 +67,7 @@ class RecipeCreate(BaseModel):
 
 class RecipeUpdate(BaseModel):
     title: Optional[str] = None
+    meal_type: Optional[Literal["breakfast", "lunch", "dinner", "snack"]] = None
     instructions: Optional[str] = None
     cooking_time: Optional[int] = None
     photo_url: Optional[str] = None

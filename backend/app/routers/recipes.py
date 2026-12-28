@@ -144,12 +144,12 @@ def get_random_recipe():
 @router.post("")
 @router.post("/")
 def create_recipe(recipe: RecipeCreate):
-    res = supabase.table("recipes").insert(recipe.model_dump()).execute()
+    res = supabase.table("recipes").insert(recipe.model_dump(exclude={"meal_type"} if "meal_type" not in recipe.model_fields_set else set())).execute()
     return {"message": "Рецепт успішно створено", "data": res.data}
 
 @router.put("/{recipe_id}")
 def update_recipe(recipe_id: int, recipe: RecipeCreate):
-    update_data = recipe.model_dump()
+    update_data = recipe.model_dump(exclude={"meal_type"} if "meal_type" not in recipe.model_fields_set else set())
     res = supabase.table("recipes").update(update_data).eq("id", recipe_id).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="Рецепт не знайдено для оновлення")

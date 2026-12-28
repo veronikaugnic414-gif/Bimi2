@@ -30,6 +30,25 @@ with patch.dict(sys.modules, {"app.database": fake}):
     rewards = importlib.import_module("app.routers.gamification")
 
 class RedesignTests(unittest.TestCase):
+    def test_meal_types_persist_and_round_trip_for_both_lists(self):
+        for kind in ("recipes", "menu"):
+            for meal_type in ("breakfast", "lunch", "dinner", "snack"):
+                entry = api.Entry(name="Meal", date="2026-12-28", mealType=meal_type)
+                row = api.payload(kind, entry)
+                self.assertEqual(row["meal_type"], meal_type)
+                row["id"] = 123
+                self.assertEqual(api.to_entry(kind, row)["mealType"], meal_type)
+    def test_old_uncategorized_recipes_do_not_overwrite_category(self):
+        entry = api.Entry(name="Old recipe", detail="Flour")
+        self.assertNotIn("meal_type", api.payload("recipes", entry, {"meal_type":"breakfast"}))
+        self.assertNotIn("mealType", api.to_entry("recipes", {"id":1,"title":"Old"}))
+    def test_invalid_meal_type_rejected(self):
+        with self.assertRaises(ValidationError):
+            api.Entry(name="Meal", mealType="invalid")
+    def test_decimal_ingredient_name_not_split(self):
+        entry = api.Entry(name="Soup", detail="2,5 г солі, томати")
+        self.assertEqual([item["name"] for item in api.payload("recipes",entry)["ingredients"]],["2,5 г солі","томати"])
+
     def test_access_fails_closed(self):
         with patch.dict("os.environ", {"BIMI_HOUSEHOLD_KEY": ""}):
             with self.assertRaises(HTTPException) as e:

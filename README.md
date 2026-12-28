@@ -12,15 +12,15 @@
 
 | Space | Features |
 | --- | --- |
-| Home | Personal greetings, daily mood check-ins, household overview and quick access |
-| Food | Recipe library, automatic illustrations of finished dishes, weekly meal planning, fridge inventory with use-by dates and shopping lists |
+| Home | Personal greetings, daily mood check-ins, household overview, quick access and breakfast/lunch/dinner suggestions ranked by fridge ingredients |
+| Food | Categorized recipe library, automatic illustrations of finished dishes, weekly meal planning, fridge inventory with use-by dates and shopping lists |
 | Calendar | Shared events and rotating household duties |
 | Checklist | Everyday household tasks and completion tracking |
 | Budget | Shared expenses, monthly limit and spending overview |
 | Points | Searchable point-earning chores, activity history, levels and illustrated achievements |
 | Plants | Watering schedules, plant care information and watering history |
 
-Bimi is responsive, with a mobile-first installable PWA, light/dark themes, original paper-collage artwork, and reduced-motion support. Recipe artwork is selected locally from an illustration catalogue using the recipe's name and preparation details; it never substitutes a raw ingredient for a recipe image. Unknown dishes use a neutral prepared-meal illustration.
+Bimi is responsive, with a mobile-first installable PWA, light/dark themes, original paper-collage artwork, and reduced-motion support. Recipe artwork is selected locally from an illustration catalogue using the recipe's name and preparation details; it never substitutes a raw ingredient for a recipe image. Unknown dishes use a neutral prepared-meal illustration. Meal suggestions combine the user’s saved recipes and locally authored recipe ideas; they rank by ingredient-name coverage, display missing products, and let the user add only missing, unlisted items to shopping. No external AI API or extra database calls are needed for recommendations. Unknown stock quantities are never assumed sufficient.
 
 ## Architecture
 
@@ -142,6 +142,7 @@ For an existing Bimi schema, back up and review the SQL before applying any miss
 1. [Redesign schema](backend/migrations/20261225_redesign.sql)
 2. [Fast snapshot RPC](backend/migrations/20261226_fast_snapshot.sql)
 3. [Server-only access / RLS hardening](backend/migrations/20261227_security_advisor.sql)
+4. [Meal categories](backend/migrations/20261228_meal_types.sql) — required before deploying categorized recipe and menu writes; preserves uncategorized historical records.
 
 Read the [security guide](backend/SECURITY.md) before changing RLS policies. Verify the authenticated snapshot and CRUD operations against a test database. Do not reapply migrations blindly to production.
 
