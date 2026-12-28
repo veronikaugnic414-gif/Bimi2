@@ -1,10 +1,10 @@
 import { readLanguage, setLanguage, locale, tr, tf, type Language } from './i18n'
 import { rankDailyMeals, shoppingNeeds, mealTypes, mealTypeLabels, type MealType } from './mealRecommendations'
 import { pageLayout } from './pageLayout'
-import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot, clearCredentials } from './api'
+import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot, clearCredentials, readRememberedHousehold, rememberHousehold } from './api'
 import { AchievementArt } from './AchievementArt'
 import { matchIngredient, matchRecipe, type FoodMatch } from './foodArtCatalog'
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 const paths = {
   home: 'm4.3 10 6.2-5.4a2.3 2.3 0 0 1 3 0l6.2 5.4c.5.5.8 1.1.8 1.8v5.7a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-5.7c0-.7.3-1.3.8-1.8ZM10 20.5v-5a2 2 0 0 1 4 0v5',
@@ -77,8 +77,18 @@ const sectionColors: Record<HubModule['id'], { light: readonly [string, string, 
   plants: { light: ['#e0eed7e8', '#cde5be', '#365333'], dark: ['#2d4235ed', '#3b5746', '#d9f4d3'] },
 }
 const shortcuts = ['calendar', 'shopping', 'finance', 'points'] as const
-const members = [{ id: 'veronika', name: 'Veronika', greeting: 'Veronika', letter: 'V', style: 'bg-[#e7dcfa] text-[#473469]' }, { id: 'dasha', name: 'Dasha', greeting: 'Dasha', letter: 'D', style: 'bg-[#f5ded8] text-[#643d43]' }] as const
-type Member = typeof members[number]['id']
+const defaultMembers = [{ id: 'veronika', name: 'Veronika', greeting: 'Veronika', letter: 'V', style: 'bg-[#e7dcfa] text-[#473469]' }, { id: 'dasha', name: 'Dasha', greeting: 'Dasha', letter: 'D', style: 'bg-[#f5ded8] text-[#643d43]' }] as const
+type Member = typeof defaultMembers[number]['id']
+type Household = { id: 'primary' | 'guest'; names: [string, string]; telegram: boolean }
+const peopleFor = (home: Household | null) => defaultMembers.map((person, i) => {
+  const name = home?.names[i] || person.name
+  return {...person, name, greeting: name, letter: name.slice(0,1).toLocaleUpperCase()}
+})
+const PeopleContext = createContext(peopleFor(null))
+const validHousehold = (value: unknown): value is Household => {
+  const h = value as Household | null
+  return !!h && (h.id === 'primary' || h.id === 'guest') && Array.isArray(h.names) && h.names.length === 2 && h.names.every(n => typeof n === 'string' && n.trim().length > 0) && typeof h.telegram === 'boolean'
+}
 const moduleById = (id: Tab) => modules.find(item => item.id === id)!
 const href = (id: Tab) => `#${id}`
 const getTab = (): Tab => modules.find(item => href(item.id) === location.hash)?.id ?? 'dashboard'
@@ -121,22 +131,78 @@ const choreTemplates = [
 ]
 
 const emptyData = (): Data => ({ limit: 11000, finance: [], shopping: [], calendar: [], menu: [], fridge: [], points: [], logs: [], recipes: [], chores: [] })
-type Snapshot = { data: Data; plants: Plant[]; watered: WateringLog; moods: MoodLog }
+type Snapshot = { household: Household; data: Data; plants: Plant[]; watered: WateringLog; moods: MoodLog }
 function Avatar({ id, className = '' }: { id: Member; className?: string }) {
+  const members = useContext(PeopleContext)
   const person = members.find(person => person.id === id)!
   return <span aria-hidden="true" className={`inline-grid size-9 shrink-0 place-items-center rounded-full text-sm font-extrabold ${person.style} ${className}`}>{person.letter}</span>
 }
 
 const handsetSideInsets = 'handset:px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))]!'
 
-function EntryScreen({ onChoose, language, chooseLanguage }: { onChoose: (person: Member) => void; language: Language; chooseLanguage: (value: Language) => void }) {
+type EntryAppearance = { language: Language; chooseLanguage: (value: Language) => void; dark: boolean; toggleTheme: () => void }
+
+// Reuse the dashboard's own artwork and glass surfaces, not a second visual theme.
+function EntryArtwork() {
+  return <div aria-hidden="true" className="grid min-w-0 grid-cols-[1.3fr_1fr_1fr] gap-2 md:grid-cols-2 md:grid-rows-[1.45fr_1fr] md:gap-3">
+    <div className="grid min-h-24 place-items-center overflow-hidden rounded-card border border-sheen bg-linear-to-br from-lavender/95 via-blush/70 to-peach/75 md:col-span-2 md:min-h-48">
+      <HomeArt image="calendar" className="h-24 w-full max-w-64 md:h-48" />
+    </div>
+    <div className="grid min-h-24 place-items-center overflow-hidden rounded-card border border-sheen bg-agenda/75 md:min-h-36">
+      <PlantArt tone="sage" className="h-24 w-full max-w-40 md:h-36" />
+    </div>
+    <div className="grid min-h-24 place-items-center overflow-hidden rounded-card border border-sheen bg-peach/85 md:min-h-36">
+      <FoodArt image="basket" className="h-24 w-full max-w-40 md:h-36" />
+    </div>
+  </div>
+}
+
+function EntryShell({ language, chooseLanguage, dark, toggleTheme, children }: EntryAppearance & { children: ReactNode }) {
   return <main id="main" className={`grid min-h-dvh place-items-center px-4 py-6 sm:py-12 ${handsetSideInsets} handset:pt-[max(1.5rem,calc(env(safe-area-inset-top)_+_1rem))]! handset:pb-[max(1.5rem,env(safe-area-inset-bottom))]!`}>
-    <section aria-labelledby="entry-title" className={`${liquid} w-full max-w-[420px] rounded-hero px-5 py-9 text-center sm:px-9 sm:py-12`}>
-      <div className="mb-3 flex justify-end"><LanguageSwitch language={language} onChange={chooseLanguage} /></div><h1 id="entry-title" tabIndex={-1} className="text-[clamp(3rem,13vw,5rem)] leading-none font-medium tracking-[-.09em]">bimi.</h1>
-      <div className="my-5 rounded-card bg-blush"><FoodArt image="toast" className="mx-auto h-[clamp(140px,29dvh,224px)] max-w-full" /></div>
-      <ul className="grid grid-cols-2 gap-2" aria-label={tr("Choose a profile")}>{members.map(person => <li key={person.id}><button type="button" onClick={() => onChoose(person.id)} aria-label={tf("Sign in as {0}", tr(person.name))} className={`${feedback} min-h-12 w-full rounded-full bg-graphite px-2.5 text-base text-white hover:bg-[#453764] focus-visible:outline-brand`}>{tr(person.name)}</button></li>)}</ul>
+    <section aria-labelledby="entry-title" className={`${liquid} ${arrive} w-full max-w-[820px] rounded-hero p-4 sm:p-6 md:p-7`}>
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-2 sm:mb-6">
+        <h1 id="entry-title" tabIndex={-1} className="text-[clamp(2.4rem,7vw,3.25rem)] leading-none font-medium tracking-[-.09em]">bimi.</h1>
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button type="button" className={`${roundLink} border border-line bg-glass`} aria-label={tr(dark ? 'Light mode' : 'Dark mode')} title={tr(dark ? 'Light mode' : 'Dark mode')} onClick={toggleTheme}><Icon name={dark ? 'sun' : 'moon'} size={21}/></button>
+          <LanguageSwitch language={language} onChange={chooseLanguage} />
+        </div>
+      </header>
+      <div className="grid min-w-0 gap-4 md:grid-cols-[1fr_1fr] md:items-stretch md:gap-5">
+        <EntryArtwork />
+        <div className={`min-w-0 rounded-card border border-line bg-glass p-4 sm:p-5 md:flex md:flex-col md:justify-center md:p-6`}>{children}</div>
+      </div>
     </section>
   </main>
+}
+
+function EntryScreen({ onChoose, onChangeHome, ...appearance }: EntryAppearance & { onChoose: (person: Member) => void; onChangeHome: () => void }) {
+  const members = useContext(PeopleContext)
+  return <EntryShell {...appearance}>
+    <h2 className="mb-4 text-xl font-medium tracking-tight sm:text-2xl">{tr('Choose a profile')}</h2>
+    <ul className="grid gap-2.5" aria-label={tr('Choose a profile')}>{members.map(person => <li key={person.id}>
+      <button type="button" onClick={() => onChoose(person.id)} aria-label={tf('Sign in as {0}',tr(person.name))} className={`${feedback} group flex min-h-18 w-full items-center gap-3 rounded-[20px] border border-sheen bg-lavender/55 p-3 text-left text-ink hover:border-brand hover:bg-lavender focus-visible:outline-brand`}>
+        <Avatar id={person.id} className="size-11 text-base sm:size-12" />
+        <span className="min-w-0 flex-1 break-words text-base font-medium">{tr(person.name)}</span>
+        <Icon name="right" className="shrink-0 text-brand motion-safe:transition-transform group-hover:translate-x-0.5" size={21}/>
+      </button>
+    </li>)}</ul>
+    <button type="button" className={textAction + " mt-4"} onClick={onChangeHome}>{tr("Change household")}</button>
+  </EntryShell>
+}
+
+function AccessScreen({ needsKey, failure, onConnect, onRetry, onBack, connecting, ...appearance }: EntryAppearance & { needsKey: boolean; failure: string; onConnect: (key: string) => void; onRetry: () => void; onBack: () => void; connecting?: boolean }) {
+  return <EntryShell {...appearance}>
+    <div className="space-y-4">
+      <h2 className="text-xl font-medium tracking-tight sm:text-2xl">{tr(needsKey ? 'Connect to your household' : 'Connection unavailable.')}</h2>
+      {failure && <p role="alert" className="break-words rounded-xl border border-line bg-panel/55 p-3 text-sm text-muted">{tr(failure)}</p>}
+      {needsKey ? <form className="grid gap-3" onSubmit={event=>{event.preventDefault();onConnect(String(new FormData(event.currentTarget).get('key')))}} >
+        <label className="grid gap-2 text-sm font-medium">{tr('Household access key')}<span className="relative"><Icon name="lock" size={19} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"/><input name="key" type="password" autoComplete="current-password" required disabled={connecting} className={`${field} pl-10`}/></span></label>
+        <p className="text-xs leading-relaxed text-muted">{tr('This device will remember your login. Use only on a trusted device.')}</p>
+        <button type="submit" disabled={connecting} className={`${secondary} justify-between border-brand/40 bg-lavender/80 text-brand`}>{tr(connecting ? "Connecting to your household…" : "Connect")}<Icon name="arrow" size={19}/></button>
+      </form> : <button type="button" className={`${secondary} w-full justify-between border-brand/40 bg-lavender/80 text-brand`} disabled={connecting} onClick={onRetry}>{tr(connecting ? "Connecting to your household…" : "Try again")}<Icon name="arrow" size={19}/></button>}
+      {!needsKey && !connecting && <button type="button" className={textAction} onClick={onBack}><Icon name="left" size={18}/>{tr("Change household")}</button>}
+    </div>
+  </EntryShell>
 }
 
 export function Skeleton({ dashboard = false }: { dashboard?: boolean }) {
@@ -217,6 +283,7 @@ function CalendarLandscape() {
 }
 
 function Calendar({ now, chosen, select, events, add, edit, settings, notice }: { now: Date; chosen: string; select: (date: string) => void; events: Entry[]; add: (date: string) => void; edit: (item: Entry) => void; settings: () => void; notice: string }) {
+  const members = useContext(PeopleContext)
   const [view, setView] = useState<'day' | 'week'>('day')
   const [filterBy, setFilterBy] = useState<'all' | 'event' | 'duty'>('all')
   const day = fromKey(chosen), today = keyDate(now)
@@ -686,6 +753,7 @@ function MoodForm({ entry, date, onSave }: { entry?: MoodEntry; date: string; on
 }
 
 function MoodCheckIn({ member, date, values, onSave }: { member: Member; date: string; values: MoodLog; onSave: (entry?: MoodEntry) => void }) {
+  const members = useContext(PeopleContext)
   const [open, setOpen] = useState<Member | null>(null)
   const todayMood = (id: Member) => values[id]?.date === date ? values[id] : undefined
   const own = todayMood(member)
@@ -859,6 +927,7 @@ function Points({ member, scores, tasks, history, onProfile, onAdd, onDetails, o
   onProfile: (person: Member) => void; onAdd: () => void; onDetails: (task: Entry) => void; onEarn: (task: Entry) => void
   onTemplate: () => void; onRemove: (id: string) => void; onReset: () => void
 }) {
+  const members = useContext(PeopleContext)
   const score = scores[member], logs = history.filter(item => item.member === member)
   const level = levels.reduce((index, item, i) => score >= item.min ? i : index, 0)
   const current = levels[level], next = levels[level + 1]
@@ -968,8 +1037,34 @@ function App() {
   const [storeSending, setStoreSending] = useState(false)
   const [storeNotice, setStoreNotice] = useState('')
   const [tab, setTab] = useState(getTab)
-  const [entryOpen, setEntryOpen] = useState(isEntryRoute)
-  const [initialCache] = useState(() => readSnapshot<Snapshot>())
+  const [entryOpen, setEntryOpen] = useState(() => isEntryRoute() || !sessionStorage.getItem('bimi-profile'))
+  const [initialCache] = useState(() => {
+    const cache = readSnapshot<Snapshot>()
+    return validHousehold(cache?.snapshot.household) ? cache : null
+  })
+  const [household, setHousehold] = useState<Household | null>(() => {
+    const remembered = readRememberedHousehold<Household>()
+    return initialCache?.snapshot.household ?? (validHousehold(remembered) ? remembered : null)
+  })
+  const [connecting, setConnecting] = useState(false)
+  const [sessionFailure, setSessionFailure] = useState('')
+  const members = peopleFor(household)
+  const connectHousehold = async (key?: string) => {
+    if (connecting) return
+    if (key !== undefined) {
+      setKey(key.trim()); sessionStorage.removeItem('bimi-profile'); setEntryOpen(true); location.hash = 'login'; setFailure('')
+    }
+    setConnecting(true); setSessionFailure('')
+    try {
+      const home = await request<Household>('/session')
+      if (!validHousehold(home)) throw new Error('Connection unavailable.')
+      rememberHousehold(home); setHousehold(home)
+    } catch (e) {
+      setHousehold(null)
+      setSessionFailure(e instanceof Error ? e.message : 'Connection unavailable.')
+    } finally { setConnecting(false) }
+  }
+  useEffect(() => { if (getKey() && !household) void connectHousehold() }, [])
   const [data, setData] = useState(() => initialCache?.snapshot.data ?? emptyData())
   const [watered, setWatered] = useState<WateringLog>(() => initialCache?.snapshot.watered ?? {})
   const [plants, setPlants] = useState<Plant[]>(() => initialCache?.snapshot.plants ?? [])
@@ -997,7 +1092,7 @@ function App() {
   const [confirmList, setConfirmList] = useState<List | 'logs' | null>(null)
   const [viewRecipe, setViewRecipe] = useState<Entry | null>(null)
   useEffect(() => {
-    const change = () => { setTab(getTab()); setEntryOpen(isEntryRoute()); setEditing(null); setDialog(null); setViewRecipe(null); setConfirmList(null) }
+    const change = () => { setTab(getTab()); setEntryOpen(isEntryRoute() || !sessionStorage.getItem('bimi-profile')); setEditing(null); setDialog(null); setViewRecipe(null); setConfirmList(null) }
     window.addEventListener('hashchange', change)
     const tick = window.setInterval(() => setNow(new Date()), 30000)
     return () => { window.removeEventListener('hashchange', change); window.clearInterval(tick) }
@@ -1028,6 +1123,8 @@ function App() {
     if (inFlight.current) return inFlight.current
     const run = async () => {
       const state = await request<Snapshot>(`/state?day=${keyDate(new Date())}`)
+      if (!validHousehold(state.household)) throw new Error('Connection unavailable.')
+      rememberHousehold(state.household); setHousehold(state.household)
       latest.current = state.data; setData(state.data); setPlants(state.plants); setWatered(state.watered); setMoodLog(state.moods)
       cacheSnapshot(state); setSyncedAt(Date.now()); setHasSnapshot(true)
       ready.current = true; setNeedsKey(false); setLoading(false)
@@ -1037,7 +1134,7 @@ function App() {
   }
   const report = (error: unknown) => {
     const unauthorized = error instanceof ApiError && [401,403].includes(error.status)
-    if (unauthorized) { clearSnapshot(); setHasSnapshot(false); setData(emptyData()); setPlants([]); setWatered({}); setMoodLog({}); ready.current = false }
+    if (unauthorized) { setHousehold(null); clearSnapshot(); setHasSnapshot(false); setData(emptyData()); setPlants([]); setWatered({}); setMoodLog({}); ready.current = false }
     setNeedsKey(unauthorized); setFailure(error instanceof Error ? error.message : 'Connection unavailable.')
   }
   const load = () => {
@@ -1046,9 +1143,9 @@ function App() {
     ready.current = false; setNeedsKey(false); setLoading(true); setFailure('')
     void refresh().catch(error => { report(error); setLoading(false) })
   }
-  useEffect(() => { if (!entryOpen) load() }, [entryOpen, date])
+  useEffect(() => { if (!entryOpen && household) load() }, [entryOpen, date, household?.id])
   useEffect(() => {
-    const online = () => { if (!entryOpen && !pending.current) load() }
+    const online = () => { if (!entryOpen && household && !pending.current) load() }
     // Only update when a human returns to the app or the connection comes back.
     const visible = () => { if (document.visibilityState === 'visible' && Date.now() - syncedAt > 60000) online() }
     window.addEventListener('online', online); document.addEventListener('visibilitychange', visible)
@@ -1173,7 +1270,7 @@ function App() {
     </div>
   </form>
   const notifyStore = async () => {
-    if (storeSending || !ready.current) return
+    if (!household?.telegram || storeSending || !ready.current) return
     setStoreSending(true); setStoreNotice('')
     try {
       await request('/store-alert/' + member, 'POST')
@@ -1199,7 +1296,7 @@ function App() {
       <div className="mb-3 flex items-center justify-between gap-2 sm:mb-5">
         <h1 className={pageHeading}>{grouped ? tr("Food") : tr(moduleById(list).title)}</h1>
         <div className="flex shrink-0 items-center gap-1">
-          {list === 'shopping' && <button type="button" className={roundLink} aria-label={tr('I’m at the store')} title={tr('I’m at the store')} disabled={storeSending || !ready.current} aria-busy={storeSending} onClick={notifyStore}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-6"><path d="m3 10 18-7-5 18-5-8-8-3Zm8 3 10-10"/></svg></button>}
+          {list === 'shopping' && household?.telegram && <button type="button" className={roundLink} aria-label={tr('I’m at the store')} title={tr('I’m at the store')} disabled={storeSending || !ready.current} aria-busy={storeSending} onClick={notifyStore}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-6"><path d="m3 10 18-7-5 18-5-8-8-3Zm8 3 10-10"/></svg></button>}
           {list === 'recipes' && data.recipes.length > 0 && <Action icon="shuffle" label={tr("Surprise me")} dialog onClick={randomRecipe} />}
           {list === 'menu' && weekMeals.some(meal => data.recipes.some(recipe => recipe.id === meal.recipe && recipe.detail)) && <Action icon="shopping" label={tr("Add this week’s ingredients to shopping")} onClick={generateShopping} />}
           <Action icon="plus" label={tr(copy[list].add)} tone="strong" dialog onClick={() => openEditor(list)} />
@@ -1264,17 +1361,19 @@ function App() {
     </div>
   </div>
   const currentModule = moduleById(tab)
-  if (entryOpen) return <EntryScreen onChoose={selectProfile} language={language} chooseLanguage={chooseLanguage} />
-  if ((!hasSnapshot && !loading && failure) || needsKey) return <main className="grid min-h-dvh place-items-center p-4"><section className={`${card} w-full max-w-sm space-y-4 p-6`}><div className="flex items-center justify-between"><h1 className="text-3xl font-medium">bimi.</h1><LanguageSwitch language={language} onChange={chooseLanguage} /></div><p role="alert">{tr(failure)}</p>{needsKey ? <form className="grid gap-3" onSubmit={e => { e.preventDefault(); setKey(String(new FormData(e.currentTarget).get('key'))); load() }}><label className="grid gap-2">{tr("Household access key")}<input name="key" type="password" autoComplete="current-password" required className={field}/></label><p className="text-sm text-muted">{tr("This device will remember your login. Use only on a trusted device.")}</p><button className={primary}>{tr("Connect")}</button></form> : <button className={primary} onClick={load}>{tr("Try again")}</button>}<button className={secondary} onClick={returnToEntry}>{tr("Back")}</button></section></main>
+  const entryAppearance = {language, chooseLanguage, dark, toggleTheme: () => setDark(value=>!value)}
+  if (!household || needsKey) return <AccessScreen {...entryAppearance} needsKey={!getKey() || needsKey || connecting && !household && !sessionFailure} failure={sessionFailure || failure} connecting={connecting} onConnect={key=>{setNeedsKey(false);void connectHousehold(key)}} onRetry={()=>void connectHousehold()} onBack={forgetDevice} />
+  if (entryOpen) return <PeopleContext.Provider value={members}><EntryScreen onChoose={selectProfile} onChangeHome={forgetDevice} {...entryAppearance} /></PeopleContext.Provider>
+  if (!hasSnapshot && !loading && failure) return <AccessScreen {...entryAppearance} needsKey={false} failure={failure} onConnect={()=>{}} onRetry={load} onBack={forgetDevice} />
   const profileButton = <button type="button" onClick={() => setDialog('profile')} aria-haspopup="dialog" aria-label={tf("Profile — {0}", name.name)} title={tr("Profile")} className={roundLink}><Avatar id={member} className="size-12 text-base" /></button>
-  return <div className="min-h-dvh" aria-busy={busy}>
+  return <PeopleContext.Provider value={members}><div className="min-h-dvh" aria-busy={busy}>
     <main id="main" tabIndex={-1} className={`mx-auto w-full ${pageLayout(tab)} space-y-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))] ${handsetSideInsets} handset:pt-[max(3rem,calc(env(safe-area-inset-top)_+_1.25rem))]!`}>
         {updateReady && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{tr("Bimi has a new version.") + " "}<button type="button" className={textAction} onClick={() => location.reload()}>{tr("Reload")}</button></p>}
         {loading && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{hasSnapshot ? tf("Last synced {0}. Updating — read only.", new Date(syncedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})) : slow ? tr("Connecting to the server. The free server may need about a minute to wake up.") : tr("Connecting to your household…")}</p>}
         {!loading && hasSnapshot && !ready.current && <p role="status" className="rounded-xl bg-lavender p-3 text-sm">{tr("Last confirmed data · read only until the server reconnects.")}</p>}
         {failure && <p role="alert" className="rounded-xl bg-blush p-3">{tr(failure)} <button className={textAction} onClick={load}>{tr("Refresh")}</button></p>}{busy && <p role="status" className="text-sm text-muted">{tr("Saving…")}</p>}
         {loading && !hasSnapshot ? <Skeleton dashboard={tab === 'dashboard'} /> : tab === 'dashboard' ? <>
-          <h1 className="min-w-0 text-[clamp(1.35rem,6vw,2.25rem)] leading-snug font-medium tracking-tight">{tr("Hi,") + " "}<span className="whitespace-nowrap">{tr(name.greeting)}!</span></h1>
+          <h1 className="min-w-0 text-[clamp(1.35rem,6vw,2.25rem)] leading-snug font-medium tracking-tight">{tr("Hi,") + " "}<span className="break-words">{tr(name.greeting)}!</span></h1>
           <div className={`${arrive} grid gap-3 md:grid-cols-2 md:items-stretch`}>
             <a href={href('food')} onClick={e => { e.preventDefault(); go('food') }} className={`${feedback} grid min-h-[156px] grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] items-center rounded-hero border border-sheen bg-linear-to-br from-lavender/90 via-blush/70 to-peach/75 px-5 shadow-liquid hover:outline hover:outline-brand sm:px-7`}>
               <span className="grid justify-items-start gap-2 text-3xl font-medium tracking-tight sm:text-4xl">{tr("Food")}<Icon name="arrow" size={28} /></span>
@@ -1357,7 +1456,7 @@ function App() {
     </Modal>}
     {dialog === 'limit' && <Modal title={tr("Budget limit")} close={() => setDialog(null)}><form className="grid gap-3" onSubmit={e => { e.preventDefault(); const limit = Number(new FormData(e.currentTarget).get('limit')); if (limit > 0) write(() => request('/limit', 'PUT', { limit })); setDialog(null) }}><label className="grid gap-2 text-sm font-bold">{tr("Monthly limit (₴)")}<input type="number" name="limit" min="1" max="10000000" required defaultValue={data.limit} className={field} /></label><button className={primary} type="submit">{tr("Save")}</button></form></Modal>}
     {confirmList && <Modal title={confirmList === 'shopping' ? tr("Clear the shopping list?") : confirmList === 'menu' ? tr("Clear all planned meals?") : confirmList === 'logs' ? tr("Reset household points?") : tr("Clear entries?")} close={() => setConfirmList(null)}><p className="text-sm text-muted">{confirmList === 'shopping' ? tr("This removes every item, including items hidden by filters.") : confirmList === 'menu' ? tr("This removes meals from every week. Linked recipes are kept.") : confirmList === 'logs' ? tr("Both profiles lose their points, levels, and achievements. Chores are kept.") : tr("This can’t be undone.")}</p><div className="flex flex-wrap gap-2"><button className={secondary} data-initial-focus={confirmList === 'shopping' ? '' : undefined} onClick={() => setConfirmList(null)}>{tr("Cancel")}</button><button className={confirmList === 'shopping' ? `${pillControl} bg-rose-800 text-white hover:bg-rose-900` : primary} onClick={() => { mutate(confirmList, () => []); setConfirmList(null) }}>{confirmList === 'shopping' ? tr("Clear all") : confirmList === 'logs' ? tr("Reset points") : tr("Clear")}</button></div></Modal>}
-  </div>
+  </div></PeopleContext.Provider>
 }
 
 export default App
