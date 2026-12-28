@@ -17,11 +17,18 @@ test('PWA manifest has correct square any and maskable icons', () => {
   }
   assert.ok(manifest.icons.some(icon => icon.purpose === 'maskable'))
 })
-test('Browser favicon and Apple touch icon point to the new monogram', () => {
-  for (const [src,size] of [['icons/bimi-monogram-32.png',32],['icons/bimi-monogram-apple-180.png',180]]) {
-    assert.ok(html.includes(src))
-    assert.deepEqual(pngSize(src), [size,size])
-  }
-  assert.ok(html.includes('icons/bimi-monogram.svg'))
-  assert.match(readFileSync(new URL('icons/bimi-monogram.svg',root),'utf8'), /viewBox="0 0 512 512"/)
+test('Browser favicon uses round transparent SVG and PNG fallback; Apple icon is unchanged', () => {
+  assert.ok(html.includes('icons/bimi-monogram-apple-180.png'))
+  assert.deepEqual(pngSize('icons/bimi-monogram-apple-180.png'), [180,180])
+  assert.ok(html.includes('icons/bimi-monogram-round-v1.svg'))
+  const svg=readFileSync(new URL('icons/bimi-monogram-round-v1.svg',root),'utf8')
+  assert.match(svg,/viewBox="0 0 512 512"/)
+  assert.ok(svg.includes('<circle cx="256" cy="256" r="248"/>'))
+  assert.ok(svg.includes('clip-path="url(#bimi-circle)"'))
+  const embedded = html.split('data:image/png;base64,')[1]?.split('"')[0]
+  assert.ok(embedded)
+  const png=Buffer.from(embedded,'base64')
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[32,32])
+  assert.equal(png[25],6, 'PNG has an alpha channel')
 })
