@@ -70,6 +70,7 @@ def authorize(
 
 router = APIRouter(prefix="/v2", tags=["Bimi redesign"], dependencies=[Depends(authorize)])
 Member = Literal["veronika", "dasha"]
+MealType = Literal["breakfast", "lunch", "dinner", "snack"]
 ListName = Literal["calendar", "finance", "shopping", "fridge", "menu", "recipes", "points", "logs", "chores"]
 USERS = {"veronika": 1, "dasha": 2}
 NAMES = {v: k for k, v in USERS.items()}
@@ -111,9 +112,9 @@ def to_entry(kind, row):
     elif kind == "fridge":
         e.update(name=row["item_name"], date=row.get("expires_on"), detail=row.get("quantity") or "")
     elif kind == "menu":
-        e.update(name=row["title"], date=row["meal_date"], recipe=str(row["recipe_id"]) if row.get("recipe_id") is not None else "")
+        e.update(name=row["title"], date=row["meal_date"], recipe=str(row["recipe_id"]) if row.get("recipe_id") is not None else "", mealType=row.get("meal_type"))
     elif kind == "recipes":
-        e.update(name=row["title"], detail=", ".join(ingredient_name(i) for i in (row.get("ingredients") or [])), instructions=row.get("instructions") or "")
+        e.update(name=row["title"], detail=", ".join(ingredient_name(i) for i in (row.get("ingredients") or [])), instructions=row.get("instructions") or "", mealType=row.get("meal_type"))
     elif kind == "points":
         e.update(name=row["title"], amount=int(row["points"]), instructions=row.get("instructions") or "")
     elif kind == "logs":
@@ -187,6 +188,7 @@ class Entry(BaseModel):
     detail: str = Field(default="", max_length=10000)
     instructions: str = Field(default="", max_length=10000)
     recipe: str | None = None
+    mealType: MealType | None = None
     taskId: str | None = None
     done: bool = False
 
@@ -208,12 +210,13 @@ def payload(kind, e, old=None):
     if kind == "shopping": return {"item_name": name, "is_crossed_out": e.done, **({"amount": e.detail or "1 шт"} if not old else {})}
     if kind == "fridge": return {"item_name": name, "expires_on": day}
     if kind == "menu":
-        return {"title": name, "meal_date": required(day,"Date required."), "recipe_id": int(e.recipe) if e.recipe and e.recipe.isdigit() else None}
+        return {"title": name, "meal_date": required(day,"Date required."), "recipe_id": int(e.recipe) if e.recipe and e.recipe.isdigit() else None,
+                **({"meal_type": e.mealType} if e.mealType is not None else {})}
     if kind == "recipes":
         previous = (old or {}).get("ingredients") or []
         lookup = {ingredient_name(i).casefold(): i for i in previous}
-        ingredients = [lookup.get(n.casefold(), {"name": n, "ingredient_name": n, "amount": "1 шт"}) for n in (x.strip() for x in re.split(r"[,;\n]", e.detail)) if n]
-        return {"title": name, "instructions": e.instructions, "ingredients": ingredients}
+        ingredients = [lookup.get(n.casefold(), {"name": n, "ingredient_name": n, "amount": "1 шт"}) for n in (x.strip() for x in re.split(r"(?<!\d),|,(?!\d)|[;\n]+", e.detail)) if n]
+        return {"title": name, "instructions": e.instructions, "ingredients": ingredients, **({"meal_type": e.mealType} if e.mealType is not None else {})}
     if kind == "points":
         if not e.amount or not e.amount.is_integer(): raise HTTPException(422, "Positive whole points required.")
         return {"title": name, "points": int(e.amount), "instructions": e.instructions, **({"icon": "sparkles"} if not old else {})}

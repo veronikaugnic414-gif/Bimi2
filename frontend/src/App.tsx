@@ -1,5 +1,5 @@
 import { readLanguage, setLanguage, locale, tr, tf, type Language } from './i18n'
-import { generateMealIdeas, recommendSaved } from './mealRecommendations'
+import { rankDailyMeals, shoppingNeeds, mealTypes, mealTypeLabels, type MealType } from './mealRecommendations'
 import { pageLayout } from './pageLayout'
 import { request, ApiError, setKey, getKey, warmBackend, readSnapshot, cacheSnapshot, clearSnapshot, clearCredentials } from './api'
 import { AchievementArt } from './AchievementArt'
@@ -105,7 +105,7 @@ const field = 'min-h-12 w-full min-w-0 rounded-xl border border-line bg-canvas p
 const roundLink = `${roundControl} text-ink hover:bg-lavender`
 const pageHeading = 'min-w-0 break-words text-[29px] leading-tight font-medium tracking-[-.05em] sm:text-4xl'
 
-type Entry = { id: string; taskId?: string; name: string; done?: boolean; amount?: number; date?: string; time?: string; member?: Member; detail?: string; recipe?: string; instructions?: string }
+type Entry = { id: string; taskId?: string; name: string; done?: boolean; amount?: number; date?: string; time?: string; member?: Member; detail?: string; recipe?: string; instructions?: string; mealType?: MealType }
 type List = Exclude<Tab, 'dashboard' | 'food' | 'plants'>
 type EditorList = KitchenTab | 'points'
 type Data = Record<List | 'chores' | 'logs', Entry[]> & { limit: number }
@@ -340,6 +340,31 @@ function FoodNameInput({ label, initialName = '', dish = false }: { label: strin
 
 const kitchenColors = ['bg-[#e1ebcc]', 'bg-[#fbdeda]', 'bg-[#ede5fa]', 'bg-[#f9ebd4]'] as const
 
+function MealTypeSelect({ value, onChange, initial }: { value?: MealType | ''; onChange?: (value: MealType | '') => void; initial?: MealType }) {
+  return <label className="grid gap-1 text-sm font-medium">{tr('Meal type')}
+    <select name="mealType" className={field} required {...(onChange ? {value: value ?? '', onChange: (event: React.ChangeEvent<HTMLSelectElement>) => onChange(event.target.value as MealType | '')} : {defaultValue: initial ?? ''})}>
+      <option value="" disabled>{tr('Choose meal type')}</option>
+      {mealTypes.map(type => <option key={type} value={type}>{tr(mealTypeLabels[type])}</option>)}
+    </select>
+  </label>
+}
+function MenuMealFields({existing, recipes}: {existing?: Entry | null; recipes: Entry[]}) {
+  const [name,setName] = useState(existing?.name ?? '')
+  const [recipeId,setRecipeId] = useState(existing?.recipe ?? '')
+  const [mealType,setMealType] = useState<MealType | ''>(existing?.mealType ?? recipes.find(recipe=>recipe.id===existing?.recipe)?.mealType ?? '')
+  return <>
+    <label className="grid gap-1 text-sm font-medium">{tr('Recipe')}<select name="recipe" className={field} value={recipeId} onChange={event=>{
+      const selected=recipes.find(recipe=>recipe.id===event.target.value)
+      const previous=recipes.find(recipe=>recipe.id===recipeId)
+      setRecipeId(event.target.value)
+      if (selected && (!name.trim() || name===previous?.name)) setName(selected.name)
+      if (selected?.mealType) setMealType(selected.mealType)
+    }}><option value="">{tr('No linked recipe')}</option>{recipes.map(recipe=><option key={recipe.id} value={recipe.id}>{recipe.name}{recipe.mealType ? ' · '+tr(mealTypeLabels[recipe.mealType]) : ''}</option>)}</select></label>
+    <label className="grid gap-1 text-sm font-medium">{tr('Meal name')}<input className={field} name="name" required maxLength={120} value={name} onChange={event=>setName(event.target.value)} data-initial-focus="" /></label>
+    <MealTypeSelect value={mealType} onChange={setMealType} />
+  </>
+}
+
 function RecipeFields({ existing }: { existing?: Entry | null }) {
   const [name, setName] = useState(existing?.name ?? '')
   const [ingredients, setIngredients] = useState(existing?.detail ?? '')
@@ -347,6 +372,7 @@ function RecipeFields({ existing }: { existing?: Entry | null }) {
   return <>
     <label className="grid gap-1 text-sm font-medium">{tr("Recipe name")}<input className={field} name="name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} data-initial-focus="" />
     </label>
+    <MealTypeSelect initial={existing?.mealType} />
     {name.trim() && <div aria-label={tr("Automatic recipe illustration")} className={`${kitchenColors[0]} grid h-32 place-items-center rounded-card`}><FoodArt image={foodImage(name, true, ingredients, instructions)} className="size-full" /></div>}
     <label className="grid gap-1 text-sm font-bold">{tr("Ingredients")}<textarea className={field} name="detail" rows={3} placeholder={tr("Separate with commas")} value={ingredients} onChange={e => setIngredients(e.target.value)} /></label>
     <label className="grid gap-1 text-sm font-bold">{tr("Method")}<textarea className={field} name="instructions" rows={3} value={instructions} onChange={e => setInstructions(e.target.value)} /></label>
@@ -533,20 +559,39 @@ function PlantForm({ plant, today, hasHistory, onSave }: { plant: Plant | null; 
 function LanguageSwitch({ language, onChange }: { language: Language; onChange: (value: Language) => void }) {
   return <div role="group" aria-label={tr('Language')} className="inline-flex rounded-full border border-line bg-glass p-1">{(['en','uk'] as const).map(value => <button key={value} type="button" lang={value} aria-pressed={language === value} onClick={() => onChange(value)} className={`${feedback} rounded-full px-3 py-2 text-xs font-bold ${language === value ? 'bg-lavender text-brand' : 'text-muted'}`}>{value === 'uk' ? 'UA' : 'EN'}</button>)}</div>
 }
-function MealSuggestions({recipes, fridge, today, language, onRecipe, onBrowse, onFridge}: {recipes: Entry[]; fridge: Entry[]; today: string; language: Language; onRecipe: (recipe: Entry) => void; onBrowse: () => void; onFridge: () => void}) {
-  const ideas = generateMealIdeas(fridge,today,language)
-  const saved = recommendSaved(recipes,fridge,today)
-  const available = fridge.some(item => !item.date || item.date >= today)
-  const renderCard = (recipe: Entry, index: number, missing: string[], summary: string) => <li key={recipe.id} className="min-w-0"><button type="button" aria-haspopup="dialog" onClick={() => onRecipe(recipe)} className={`${feedback} flex h-full w-full items-start gap-3 rounded-[20px] border border-line bg-glass p-3 text-left hover:border-brand focus-visible:outline-brand`}>
-    <span className={`${kitchenColors[index % kitchenColors.length]} grid size-24 shrink-0 place-items-center rounded-xl`}><FoodArt image={foodImage(recipe.name,true,recipe.detail,recipe.instructions)} className="size-full" /></span>
-    <span className="min-w-0 flex-1"><span className="block break-words font-medium">{recipe.name}</span><span className="mt-1 block break-words text-sm text-agenda-accent">{summary}</span>{missing.length > 0 && <span className="mt-1 block break-words text-sm text-muted">{tr('Missing:')} {missing.join(', ')}</span>}</span><Icon name="right" size={17} className="shrink-0 text-muted" />
-  </button></li>
+function MealSuggestions({recipes, fridge, shopping, today, language, onRecipe, onBrowse, onFridge, onShopping, disabled}: {recipes: Entry[]; fridge: Entry[]; shopping: Entry[]; today: string; language: Language; onRecipe: (recipe: Entry) => void; onBrowse: () => void; onFridge: () => void; onShopping: (missing: string[]) => void; disabled: boolean}) {
+  const [choices,setChoices] = useState<Partial<Record<MealType,string>>>({})
+  const [showSnack,setShowSnack] = useState(false)
+  const ranked=rankDailyMeals(recipes,fridge,today,language)
+  const types=showSnack ? mealTypes : mealTypes.slice(0,3)
+  const available=fridge.some(item=>!item.date || item.date>=today)
   return <section aria-labelledby="meal-suggestions-title" className={`${card} space-y-3 p-3 sm:p-4`}>
-    <header className="flex flex-wrap items-center justify-between gap-2"><h2 id="meal-suggestions-title" className="text-xl font-medium tracking-tight">{tr("Cook with what you have")}</h2><button type="button" className={textAction} onClick={onBrowse}>{tr("All recipes") + " "}<Icon name="arrow" size={17} /></button></header>
-    {ideas.length > 0 && <><h3 className="text-sm font-medium text-muted">{tr("New ideas from your fridge")}</h3><ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{ideas.map((idea,index)=>renderCard(idea,index,[],idea.detail))}</ul></>}
-    {saved.length > 0 && <><h3 className="text-sm font-medium text-muted">{tr("From your recipes")}</h3><ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{saved.map(({recipe,matched,total,missing},index)=>renderCard(recipe,index,missing,missing.length ? tf('{0}/{1} ingredients',matched,total) : tr('All ingredients found')))}</ul></>}
-    {!ideas.length && !saved.length && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-glass p-3"><p className="text-sm text-muted">{available ? tr("No matching meal ideas yet.") : tr("Add ingredients to your fridge to get meal ideas.")}</p><button type="button" className={textAction} onClick={onFridge}>{tr("Open fridge") + " "}<Icon name="arrow" size={17} /></button></div>}
-    {(ideas.length > 0 || saved.length > 0) && <p className="text-xs text-muted">{tr("Matches ingredient names, not quantities. Check freshness before cooking.")}</p>}
+    <header className="flex flex-wrap items-center justify-between gap-2"><h2 id="meal-suggestions-title" className="text-xl font-medium tracking-tight">{tr('What to eat today')}</h2><button type="button" className={textAction} onClick={onBrowse}>{tr('All recipes')} <Icon name="arrow" size={17} /></button></header>
+    {!available && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-glass p-3"><p className="text-sm text-muted">{tr('Your fridge has no current ingredients. These ideas need shopping.')}</p><button className={textAction} type="button" onClick={onFridge}>{tr('Open fridge')} <Icon name="arrow" size={17} /></button></div>}
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {types.map((type,index)=>{
+        const options=ranked[type]
+        if(!options.length) return null
+        const current=Math.max(0,options.findIndex(item=>item.recipe.id===choices[type]))
+        const suggestion=options[current]
+        const {recipe,matched,total,missing,source}=suggestion
+        const needs=shoppingNeeds(missing,fridge,shopping,today)
+        return <li key={type} className="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-glass p-3 sm:p-4">
+          <div className="flex items-center justify-between gap-2"><h3 className="font-medium">{tr(mealTypeLabels[type])}</h3><button type="button" disabled={options.length<2} className={`${textAction} min-h-9`} aria-label={tf('More {0} ideas',tr(mealTypeLabels[type]))} onClick={()=>setChoices(previous=>({...previous,[type]:options[(current+1)%options.length].recipe.id}))}><Icon name="shuffle" size={16}/>{tr('More')}</button></div>
+          <button type="button" aria-haspopup="dialog" onClick={()=>onRecipe(recipe)} className={`${feedback} group block w-full min-w-0 text-left focus-visible:outline-brand rounded-xl`}>
+            <span className={`${kitchenColors[index]} grid h-36 w-full place-items-center overflow-hidden rounded-xl sm:h-40`}><FoodArt image={foodImage(recipe.name,true,recipe.detail,recipe.instructions)} className="size-full max-w-[210px] motion-safe:transition-transform group-hover:scale-105" /></span>
+            <span className="mt-2 flex items-center justify-between gap-2"><span className="min-w-0 break-words font-medium">{recipe.name}</span><Icon name="right" size={18} className="shrink-0 text-muted" /></span>
+          </button>
+          <div className="flex items-center justify-between gap-1 text-xs text-muted"><span>{source==='saved' ? tr('From your recipes') : tr('New idea')}</span><span className="text-agenda-accent font-semibold">{tf('{0}/{1} ingredients',matched,total)}</span></div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-lavender" aria-hidden="true"><div className="h-full rounded-full bg-agenda-accent" style={{width:`${100*matched/total}%`}} /></div>
+          {missing.length ? <div className="space-y-2">
+            <p className="text-sm break-words"><span className="font-medium">{tr('Missing:')}</span> <span className="text-muted">{missing.join(', ')}</span></p>
+            {needs.length ? <button type="button" disabled={disabled} className={`${secondary} w-full disabled:opacity-50`} onClick={()=>onShopping(missing)}><Icon name="shopping" size={19}/>{tr('Add to shopping')}</button> : <p role="status" className="flex items-center justify-center gap-1.5 rounded-xl bg-agenda p-2 text-sm text-agenda-accent"><Icon name="check" size={17}/>{tr('Already in shopping list')}</p>}
+          </div> : <p className="flex items-center gap-1.5 text-sm text-agenda-accent"><Icon name="check" size={17}/>{tr('All ingredients found')}</p>}
+        </li>
+      })}
+    </ul>
+    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted">{tr('Matches ingredient names, not quantities. Check freshness before cooking.')}</p><button type="button" aria-pressed={showSnack} className={textAction} onClick={()=>setShowSnack(value=>!value)}>{tr(showSnack?'Hide snack':'Snack ideas')} <Icon name={showSnack?'down':'plus'} size={16}/></button></div>
   </section>
 }
 
@@ -740,7 +785,7 @@ function WeeklyMenu({ start, today, meals, recipes, onWeek, onAdd, onEdit }: {
       {Array.from({ length: 7 }, (_, index) => {
         const day = shiftDay(start, index), key = keyDate(day)
         const title = formatDate(day, { weekday: 'long' })
-        const items = meals.filter(meal => meal.date === key)
+        const items = meals.filter(meal => meal.date === key).sort((a,b)=>(a.mealType ? mealTypes.indexOf(a.mealType) : 4)-(b.mealType ? mealTypes.indexOf(b.mealType) : 4))
         const isToday = key === today
         return <li key={key} style={stagger(index)} className={`${card} ${arrive} flex min-w-0 flex-col gap-2 p-3 sm:min-h-40 ${isToday ? 'ring-1 ring-inset ring-brand' : ''}`}>
           <header className="flex min-h-11 items-center justify-between gap-2">
@@ -755,7 +800,7 @@ function WeeklyMenu({ start, today, meals, recipes, onWeek, onAdd, onEdit }: {
             return <li key={meal.id}>
               <button type="button" aria-haspopup="dialog" onClick={() => onEdit(meal)} className={`${feedback} flex min-h-16 w-full min-w-0 items-center gap-2 rounded-2xl bg-glass p-1.5 text-left hover:bg-lavender`}>
                 <FoodArt image={foodImage(recipe?.name ?? meal.name, true, recipe?.detail, recipe?.instructions)} className={`${kitchenColors[(index + mealIndex) % kitchenColors.length]} size-14 shrink-0 rounded-xl`} />
-                <span className="min-w-0 flex-1 break-words text-base font-medium">{meal.name}</span><Icon name="right" size={21} className="text-muted" />
+                <span className="min-w-0 flex-1 break-words text-base font-medium">{meal.mealType && <span className="block text-xs text-muted">{tr(mealTypeLabels[meal.mealType])}</span>}{meal.name}</span><Icon name="right" size={21} className="text-muted" />
               </button>
             </li>
           })}</ul> : <button type="button" aria-label={tf("Add meal for {0}", title)} title={tf("Add meal for {0}", title)} aria-haspopup="dialog" onClick={() => onAdd(key)} className={`${feedback} flex min-h-16 flex-1 items-center justify-center rounded-2xl border border-dashed border-muted bg-glass px-3 text-brand hover:bg-lavender focus-visible:outline-brand`}><Icon name="plus" size={24} /></button>}
@@ -948,6 +993,7 @@ function App() {
   const [editing, setEditing] = useState<Entry | null>(null)
   const [filter, setFilter] = useState<'all' | 'open' | 'done'>('all')
   const [recipeQuery, setRecipeQuery] = useState('')
+  const [recipeTypeFilter,setRecipeTypeFilter] = useState<MealType | 'all' | 'uncategorized'>('all')
   const [confirmList, setConfirmList] = useState<List | 'logs' | null>(null)
   const [viewRecipe, setViewRecipe] = useState<Entry | null>(null)
   useEffect(() => {
@@ -1092,7 +1138,9 @@ function App() {
     const text = String(values.get('name') ?? '').trim()
     if (!text) return
     const recipe = String(values.get('recipe') || '')
-    const item: Entry = { id: existing?.id ?? uid(), name: text, date: String(values.get('date') ?? (list === 'calendar' ? selected : date)) || undefined, time: String(values.get('time') || '') || undefined, member: (values.get('member') as Member | null) || (list === 'calendar' ? undefined : member), detail: String(values.get('detail') ?? '').trim(), instructions: String(values.get('instructions') ?? '').trim(), recipe, amount: Number(values.get('amount') ?? 0), done: existing?.done }
+    const mealType = values.get('mealType') as MealType | null
+    if ((list==='recipes' || list==='menu') && (!mealType || !mealTypes.includes(mealType))) return
+    const item: Entry = { id: existing?.id ?? uid(), name: text, date: String(values.get('date') ?? (list === 'calendar' ? selected : date)) || undefined, time: String(values.get('time') || '') || undefined, member: (values.get('member') as Member | null) || (list === 'calendar' ? undefined : member), detail: String(values.get('detail') ?? '').trim(), instructions: String(values.get('instructions') ?? '').trim(), recipe, ...(mealType && mealTypes.includes(mealType) ? {mealType} : {}), amount: Number(values.get('amount') ?? 0), done: existing?.done }
     mutate(list, items => existing ? items.map(other => other.id === item.id ? item : other) : [...items, item])
     if (list === 'calendar') setSelected(item.date!)
     if (list === 'menu' && item.date && (item.date < weekStart || item.date > weekEnd)) {
@@ -1101,20 +1149,23 @@ function App() {
     }
     form.reset(); setEditing(null); if (dialog === 'expense' || dialog === 'event' || dialog === 'editor') setDialog(null)
   }
+  const addMissingToShopping = (missing: string[]) => mutate('shopping', items => {
+    const needed=shoppingNeeds(missing,latest.current.fridge,items,date)
+    return [...items,...needed.map(name=>({id:uid(),name}))]
+  })
   const generateShopping = () => {
-    const ingredients = weekMeals.flatMap(item => data.recipes.find(recipe => recipe.id === item.recipe)?.detail?.split(/[,;\n]/) ?? []).map(item => item.trim()).filter(Boolean)
-    const needed = [...new Set(ingredients)].filter(item => !data.fridge.some(product => product.name.toLowerCase() === item.toLowerCase()) && !data.shopping.some(product => !product.done && product.name.toLowerCase() === item.toLowerCase()))
-    mutate('shopping', items => [...items, ...needed.map(item => ({ id: uid(), name: item }))])
+    const ingredients = weekMeals.flatMap(item => data.recipes.find(recipe => recipe.id === item.recipe)?.detail?.split(/(?<!\d),|,(?!\d)|[;\n]+/) ?? []).map(item => item.trim()).filter(Boolean)
+    const needed=shoppingNeeds(ingredients,data.fridge,data.shopping,date)
+    if(needed.length) addMissingToShopping(needed)
     setNotice(needed.length ? '' : 'No new ingredients to add.')
   }
   const form = (list: List | 'chores', existing?: Entry | null) => <form key={`${list}-${existing?.id ?? (list === 'calendar' ? selected : 'new')}`} onSubmit={e => save(e, list, existing)} className="grid gap-4">
-    {list === 'recipes' ? <RecipeFields existing={existing} /> : list === 'fridge' || list === 'shopping' ? <FoodNameInput label={tr(copy[list].label)} initialName={existing?.name} /> : <label className="grid gap-1 text-sm font-medium">{tr(copy[list].label)}<input className={field} name="name" required maxLength={120} defaultValue={existing?.name} data-initial-focus={list === 'chores' ? undefined : ''} /></label>}
+    {list === 'recipes' ? <RecipeFields existing={existing} /> : list === 'menu' ? <MenuMealFields existing={existing} recipes={data.recipes} /> : list === 'fridge' || list === 'shopping' ? <FoodNameInput label={tr(copy[list].label)} initialName={existing?.name} /> : <label className="grid gap-1 text-sm font-medium">{tr(copy[list].label)}<input className={field} name="name" required maxLength={120} defaultValue={existing?.name} data-initial-focus={list === 'chores' ? undefined : ''} /></label>}
     {(list === 'finance' || list === 'points') && <label className="grid gap-1 text-sm font-bold">{list === 'finance' ? tr("Amount (₴)") : tr("Points")}<input className={field} type="number" name="amount" min={list === 'finance' ? '0.01' : '1'} step={list === 'finance' ? '0.01' : '1'} max="1000000" required defaultValue={existing?.amount} /></label>}
     {list === 'points' && <label className="grid gap-1 text-sm font-medium">{tr("Notes (optional)")}<textarea className={field} name="instructions" rows={3} maxLength={500} defaultValue={existing?.instructions} /></label>}
     {(['calendar', 'menu', 'fridge', 'finance'] as string[]).includes(list) && <label className="grid gap-1 text-sm font-bold">{list === 'fridge' ? tr("Use by") : tr("Date")}<input className={field} type="date" name="date" required={list !== 'fridge'} defaultValue={existing?.date || (list === 'calendar' ? selected : list === 'menu' ? mealDate : list === 'fridge' ? '' : date)} /></label>}
     {list === 'calendar' && <label className="grid gap-1 text-sm font-medium">{tr("Time")}<input className={field} type="time" name="time" defaultValue={existing?.time} /></label>}
     {(list === 'calendar' || list === 'finance') && <label className="grid gap-1 text-sm font-bold">{list === 'calendar' ? tr("Duty") : tr("Paid by")}<select className={field} name="member" defaultValue={existing?.member ?? (list === 'calendar' ? '' : member)}>{list === 'calendar' && <option value="">{tr("No duty assigned")}</option>}{members.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-    {list === 'menu' && <label className="grid gap-1 text-sm font-bold">{tr("Recipe")}<select className={field} name="recipe" defaultValue={existing?.recipe ?? ''}><option value="">{tr("No linked recipe")}</option>{data.recipes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
     <div className="flex flex-wrap justify-between gap-2">
       {existing && <Action icon="trash" label={tf("Delete: {0}", existing.name)} onClick={() => { remove(list, existing.id); closeEvent() }} />}
       {list === 'menu' && data.recipes.filter(item => item.id === existing?.recipe).map(recipe => <Action key={recipe.id} icon="recipes" label={tf("View recipe: {0}", recipe.name)} dialog onClick={() => { closeEvent(); setViewRecipe(recipe) }} />)}
@@ -1134,11 +1185,11 @@ function App() {
   const kitchen = (list: KitchenTab) => {
     const grouped = isFoodTab(list)
     const items = list === 'recipes'
-      ? data.recipes.filter(item => `${item.name} ${item.detail ?? ''}`.toLowerCase().includes(recipeQuery.trim().toLowerCase()))
+      ? data.recipes.filter(item => (recipeTypeFilter==='all' || (recipeTypeFilter==='uncategorized' ? !item.mealType : item.mealType===recipeTypeFilter)) && `${item.name} ${item.detail ?? ''}`.toLowerCase().includes(recipeQuery.trim().toLowerCase()))
       : list === 'shopping' ? data.shopping.filter(item => filter === 'all' || !!item.done === (filter === 'done')) : data[list]
     const edit = (item: Entry) => openEditor(list, item)
-    const resetFilter = list === 'recipes' && !!recipeQuery.trim() && !!data.recipes.length
-      ? () => setRecipeQuery('')
+    const resetFilter = list === 'recipes' && (!!recipeQuery.trim() || recipeTypeFilter!=='all') && !!data.recipes.length
+      ? () => {setRecipeQuery('');setRecipeTypeFilter('all')}
       : list === 'shopping' && filter !== 'all' && !!data.shopping.length ? () => setFilter('all') : undefined
     const randomRecipe = () => {
       if (data.recipes.length) setViewRecipe(data.recipes[Math.floor(Math.random() * data.recipes.length)])
@@ -1159,6 +1210,7 @@ function App() {
       </nav>}
       <section aria-label={tr(moduleById(list).title)} className="space-y-3">
         {list === 'recipes' && <label className="relative block sm:max-w-sm"><span className="sr-only">{tr("Search recipes")}</span><Icon name="search" size={19} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" /><input type="search" value={recipeQuery} onChange={e => setRecipeQuery(e.target.value)} placeholder={tr("Search recipes")} className="min-h-11 w-full rounded-full border border-line bg-canvas pr-3 pl-10 text-base placeholder:text-muted" /></label>}
+        {list === 'recipes' && <div role="group" aria-label={tr('Meal type')} className="flex flex-wrap gap-1.5">{(['all',...mealTypes,'uncategorized'] as const).map(type=><button key={type} type="button" className={`${secondary} min-h-9 px-3 ${recipeTypeFilter===type?'border-brand bg-lavender text-brand':''}`} aria-pressed={recipeTypeFilter===type} onClick={()=>setRecipeTypeFilter(type)}>{tr(type==='all'?'All':type==='uncategorized'?'Uncategorized':mealTypeLabels[type])}</button>)}</div>}
         {list === 'shopping' && <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("Shopping filter")}>{([['all', 'All'], ['open', 'To buy'], ['done', 'Bought']] as const).map(([id, label]) => <button key={id} type="button" className={`${kitchenChip} ${filter === id ? 'border-transparent bg-lavender text-brand' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{tr(label)}</button>)}</div>}
         {list === 'shopping' && storeNotice && <p role="status" className="rounded-xl bg-glass p-2 text-sm text-muted">{tr(storeNotice)}</p>}
         {notice && <p className="rounded-xl bg-lime-glass p-3 text-sm font-semibold" role="status">{tr(notice)}</p>}
@@ -1170,7 +1222,7 @@ function App() {
           {items.map((item, index) => <li key={item.id} style={stagger(index)} className={`${arrive} min-w-0`}>
             <button type="button" onClick={() => setViewRecipe(item)} aria-haspopup="dialog" className={`${feedback} group block w-full rounded-[20px] text-left`}>
               <span className={`${kitchenColors[index % kitchenColors.length]} grid aspect-[1.18] place-items-center rounded-card sm:aspect-[1.65]`}><FoodArt image={foodImage(item.name, true, item.detail, item.instructions)} className="size-[95%] motion-safe:transition-[scale,rotate] motion-safe:duration-300 motion-safe:ease-touch motion-safe:group-hover:scale-105 motion-safe:group-hover:-rotate-2 motion-safe:group-focus-visible:scale-105" /></span>
-              <span className="mt-2 block break-words px-1 text-base font-medium sm:text-xl">{item.name}</span>
+              <span className="mt-2 block break-words px-1 text-base font-medium sm:text-xl">{item.name}</span>{item.mealType && <span className="block px-1 text-xs text-muted">{tr(mealTypeLabels[item.mealType])}</span>}
             </button>
           </li>)}
         </ul> : <ul key={`${list}-${filter}`} className="grid gap-2.5 sm:gap-3">
@@ -1248,7 +1300,7 @@ function App() {
           </button>
           <HomeInsights cleaned={cleaned} chores={data.chores.length} bought={data.shopping.length - remaining} shopping={data.shopping.length} budgetUsed={percent} />
           {!loading && ready.current && <MoodCheckIn key={member} member={member} date={date} values={moodLog} onSave={entry => write(() => entry ? request('/mood', 'PUT', { ...entry, member }) : request(`/mood/${member}/${date}`, 'DELETE'))} />}
-          <MealSuggestions recipes={data.recipes} fridge={data.fridge} today={date} language={language} onRecipe={setViewRecipe} onBrowse={() => go('recipes')} onFridge={() => go('fridge')} />
+          <MealSuggestions recipes={data.recipes} fridge={data.fridge} shopping={data.shopping} today={date} language={language} onRecipe={setViewRecipe} onBrowse={() => go('recipes')} onFridge={() => go('fridge')} onShopping={addMissingToShopping} disabled={busy || !ready.current} />
         </> : tab === 'plants' ? <Plants now={now} records={plants} watered={watered} onWater={logWatering} onEdit={plant => { setPlantEdit(plant); setDialog('plantEditor') }} /> : tab === 'food' ? kitchen('menu') : isKitchenTab(tab) ? kitchen(tab) : tab === 'calendar' ? <>
           <Calendar now={now} chosen={selected} select={setSelected} events={data.calendar} add={openEvent} edit={item => openEvent(item.date ?? selected, item)} settings={() => setDialog('calendarSettings')} notice={notice} />
         </> : tab === 'points' ? <Points member={member} scores={{ veronika: pointsFor('veronika'), dasha: pointsFor('dasha') }} tasks={data.points} history={data.logs}
@@ -1298,6 +1350,7 @@ function App() {
     </Modal>}
     {viewRecipe && <Modal title={viewRecipe.name} close={() => setViewRecipe(null)} sheet>
       <div className={`${kitchenColors[0]} grid h-44 place-items-center rounded-[20px] sm:h-52`}><FoodArt image={foodImage(viewRecipe.name, true, viewRecipe.detail, viewRecipe.instructions)} className="size-full" /></div>
+      {viewRecipe.mealType && <p className="text-sm text-muted">{tr(mealTypeLabels[viewRecipe.mealType])}</p>}
       {viewRecipe.detail?.trim() && <section className="space-y-1"><h3 className="font-medium">{tr("Ingredients")}</h3><p className="whitespace-pre-wrap break-words text-base text-muted">{viewRecipe.detail}</p></section>}
       {viewRecipe.instructions?.trim() && <section className="space-y-1"><h3 className="font-medium">{tr("Method")}</h3><p className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{viewRecipe.instructions}</p></section>}
       {tab === 'recipes' && <div className="flex flex-wrap justify-between gap-2"><Action icon="trash" label={tr("Delete recipe")} onClick={() => { remove('recipes', viewRecipe.id); setViewRecipe(null) }} /><Action icon="edit" label={tr("Edit recipe")} dialog onClick={() => { openEditor('recipes', viewRecipe); setViewRecipe(null) }} /></div>}

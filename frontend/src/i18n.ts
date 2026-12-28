@@ -281,6 +281,22 @@ Clear all|Очистити все
 Reset points|Скинути бали
 Clear|Очистити
 Language|Мова
+Meal type|Тип страви
+Choose meal type|Обери тип страви
+Breakfast|Сніданок
+Lunch|Обід
+Dinner|Вечеря
+Snack|Перекус / закуска
+Uncategorized|Без категорії
+What to eat today|Що поїсти сьогодні
+More|Ще
+More {0} ideas|Інші ідеї: {0}
+New idea|Нова ідея
+Add to shopping|Додати до покупок
+Already in shopping list|Уже в списку покупок
+Snack ideas|Ідеї перекусів
+Hide snack|Приховати перекус
+Your fridge has no current ingredients. These ideas need shopping.|У холодильнику немає актуальних продуктів. Для цих страв потрібно зробити покупки.
 Cook with what you have|Що приготувати з наявного
 New ideas from your fridge|Нові ідеї з холодильника
 From your recipes|З твоїх рецептів
